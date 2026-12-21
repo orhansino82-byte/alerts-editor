@@ -1,0 +1,1467 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>محرر الأليرتات — مزيل الخلفية</title>
+<style>
+:root{--bg:#0b0b0d;--panel:#141418;--panel2:#1b1b21;--gold:#c7a45a;--gold2:#f0d696;--text:#f2ead8;--muted:#a79c86;--line:#2c2a24;--red:#e05252;--green:#37c978}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:"Segoe UI",Tahoma,Arial,sans-serif;overflow:hidden;height:100vh}
+header{display:flex;align-items:center;gap:14px;padding:10px 18px;background:linear-gradient(180deg,#17171c,#101014);border-bottom:1px solid var(--line)}
+.logo{width:44px;height:44px;border:2px solid var(--gold);border-radius:50%;display:grid;place-items:center;font-size:22px;color:var(--gold2);background:#000}
+h1{font-size:22px;letter-spacing:2px;color:var(--gold2)}
+h1 small{display:block;font-size:12px;letter-spacing:0;color:var(--muted)}
+header .spacer{flex:1}
+.badge{border:1px solid var(--line);border-radius:20px;padding:5px 12px;font-size:12px;color:var(--muted)}
+.badge b{color:var(--green)}
+main{display:flex;height:calc(100vh - 65px)}
+#stageWrap{flex:1;display:flex;flex-direction:column;padding:14px;gap:10px;min-width:0}
+#dropZone{flex:1;position:relative;border:2px dashed #3a362b;border-radius:16px;background:#101014;display:grid;place-items:center;overflow:hidden;transition:border-color .2s}
+#dropZone.drag{border-color:var(--gold)}
+#emptyState{text-align:center;padding:30px;max-width:560px}
+#emptyState .big{font-size:54px;margin-bottom:10px}
+#emptyState h2{color:var(--gold2);margin-bottom:8px}
+#emptyState p{color:var(--muted);line-height:1.9;font-size:14px}
+.btn{background:linear-gradient(180deg,#d9ba76,#b28c43);color:#171207;border:0;border-radius:10px;padding:10px 18px;font-weight:700;cursor:pointer;font-size:14px}
+.btn:hover{filter:brightness(1.08)}
+.btn.ghost{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
+.btn.danger{background:#3a1717;color:#ffb4b4;border:1px solid #5c2222}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#previewBox{position:absolute;inset:0;display:none;place-items:center}
+#canvasHolder{position:relative;max-width:96%;max-height:96%;box-shadow:0 10px 40px rgba(0,0,0,.6)}
+canvas#outCanvas{display:block;max-width:100%;max-height:calc(100vh - 210px);border-radius:8px;
+ background-image:linear-gradient(45deg,#2a2a2e 25%,transparent 25%),linear-gradient(-45deg,#2a2a2e 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#2a2a2e 75%),linear-gradient(-45deg,transparent 75%,#2a2a2e 75%);
+ background-size:24px 24px;background-position:0 0,0 12px,12px -12px,-12px 0;background-color:#1c1c20}
+canvas#beforeCanvas{position:absolute;inset:0;width:100%;height:100%;border-radius:8px;pointer-events:none}
+#compareLine{position:absolute;top:0;bottom:0;width:3px;background:var(--gold);pointer-events:none;display:none;box-shadow:0 0 8px #000}
+#transport{display:none;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+#transport input[type=range]{flex:1}
+#timeLabel{font-size:13px;color:var(--muted);min-width:110px;text-align:center;direction:ltr}
+#status{font-size:13px;color:var(--muted);min-height:20px;line-height:1.7}
+#status b{color:var(--gold2)}
+aside{width:360px;flex-shrink:0;background:var(--panel);border-inline-start:1px solid var(--line);overflow-y:auto;padding:14px}
+aside h3{color:var(--gold2);font-size:15px;margin:16px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+aside h3:first-child{margin-top:0}
+.ctrl{margin-bottom:12px}
+.ctrl label{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:5px}
+.ctrl label output{color:var(--gold2);direction:ltr}
+input[type=range]{width:100%;accent-color:var(--gold);height:22px}
+select,input[type=number],input[type=text]{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px;width:100%}
+input[type=color]{width:52px;height:36px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);cursor:pointer;padding:2px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:20px;padding:7px 13px;cursor:pointer;font-size:13px}
+.chip.on{background:var(--gold);color:#171207;font-weight:700;border-color:var(--gold)}
+.chip .dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-inline-end:5px;vertical-align:-1px;border:1px solid #555}
+.tabs{display:flex;gap:6px}
+.tabs .chip{flex:1;text-align:center;padding:10px 4px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.note{font-size:12px;color:var(--muted);line-height:1.8;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
+.note b{color:var(--gold2)}
+#exportBar{position:sticky;bottom:0;background:var(--panel);padding:12px 0 2px;border-top:1px solid var(--line);margin-top:14px}
+#progressWrap{display:none;height:12px;background:var(--panel2);border-radius:8px;overflow:hidden;margin:10px 0}
+#progressFill{height:100%;width:0;background:linear-gradient(90deg,var(--gold),var(--gold2))}
+.check{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);cursor:pointer}
+.check input{accent-color:var(--gold);width:17px;height:17px}
+.presetList,.batchList{font-size:12px;color:var(--muted);line-height:1.9;max-height:150px;overflow-y:auto;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 11px;margin-bottom:10px}
+.batchList div{display:flex;justify-content:space-between;gap:8px}
+.batchList b{color:var(--gold2);font-weight:600}
+canvas#outCanvas.brushing{cursor:crosshair;touch-action:none}
+::-webkit-scrollbar{width:9px}::-webkit-scrollbar-thumb{background:#35322a;border-radius:6px}
+@media(max-width:900px){aside{width:300px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">♛</div>
+  <h1>محرر الأليرتات<small>مزيل الخلفية — برنامج أورهان الخاص</small></h1>
+  <div class="spacer"></div>
+  <div class="badge" style="color:var(--gold2);border-color:var(--gold)">نسخة Pro 2.0</div>
+  <div class="badge">الشغل كله على جهازك · <b>بدون رفع · بدون حساب · مجاني</b></div>
+</header>
+<main>
+  <section id="stageWrap">
+    <div id="dropZone">
+      <div id="emptyState">
+        <div class="big">✂️♛</div>
+        <h2>اسحب الفيديو أو الصورة لهون</h2>
+        <p>أو اختر ملفاً من جهازك، أو الصق صورة بـ Ctrl+V.<br>
+        الصيغ: MP4 / WebM / MOV (حسب ترميزه) / PNG / JPG / WebP / GIF (إطار واحد).<br>
+        ملفك ما بيطلع من جهازك أبداً.</p>
+        <div class="row" style="justify-content:center;margin-top:16px">
+          <button class="btn" id="pickBtn">اختيار ملف</button>
+          <button class="btn ghost" data-example="green">جرّب مثالاً أخضر</button>
+          <button class="btn ghost" data-example="black">مثال أسود</button>
+          <button class="btn ghost" data-example="white">مثال أبيض</button>
+        </div>
+      </div>
+      <div id="previewBox">
+        <div id="canvasHolder">
+          <canvas id="outCanvas" width="960" height="540"></canvas>
+          <canvas id="beforeCanvas" width="960" height="540"></canvas>
+          <div id="compareLine"></div>
+        </div>
+      </div>
+    </div>
+    <div id="transport">
+      <button class="btn ghost" id="playBtn">▶ تشغيل</button>
+      <input type="range" id="seek" min="0" max="1000" value="0">
+      <div id="timeLabel">0:00 / 0:00</div>
+    </div>
+    <div id="status">جاهز. اختر ملفاً أو جرّب المثال.</div>
+  </section>
+
+  <aside>
+    <h3>١) طريقة إزالة الخلفية</h3>
+    <div class="tabs">
+      <button class="chip on" id="modeChroma">كروما احترافي</button>
+      <button class="chip" id="modeAI">ذكاء اصطناعي (أشخاص)</button>
+    </div>
+
+    <div id="chromaPanel">
+      <div class="ctrl" style="margin-top:12px"><label>لون الخلفية</label>
+        <div class="chips" id="keyChips">
+          <button class="chip on" data-key="#00b140"><span class="dot" style="background:#00b140"></span>أخضر</button>
+          <button class="chip" data-key="#0047bb"><span class="dot" style="background:#0047bb"></span>أزرق</button>
+          <button class="chip" data-key="#ffffff"><span class="dot" style="background:#fff"></span>أبيض</button>
+          <button class="chip" data-key="#000000"><span class="dot" style="background:#000"></span>أسود</button>
+        </div>
+      </div>
+      <div class="row" style="margin-bottom:12px">
+        <input type="color" id="keyColor" value="#00b140">
+        <button class="btn ghost" id="pickerBtn">🎯 قطّارة: اضغط على الخلفية بالمعاينة</button>
+        <button class="btn ghost" id="autoKeyBtn">✨ كشف لون الخلفية تلقائياً</button>
+      </div>
+      <div class="ctrl"><label>قوة الإزالة <output id="oTol"></output></label><input type="range" id="tol" min="1" max="100" value="38"></div>
+      <div class="ctrl"><label>نعومة الحواف <output id="oSoft"></output></label><input type="range" id="soft" min="0" max="100" value="35"></div>
+      <div class="ctrl"><label>إزالة تسرّب اللون (Despill) <output id="oDespill"></output></label><input type="range" id="despill" min="0" max="100" value="70"></div>
+      <div class="ctrl"><label>قصّ الحواف (Choke) <output id="oChoke"></output></label><input type="range" id="choke" min="0" max="100" value="0"></div>
+      <div class="ctrl"><label>تنظيف البقع <output id="oClean"></output></label><input type="range" id="clean" min="0" max="100" value="20"></div>
+      <div class="ctrl"><label>تمويه ألفا (تنعيم القناع) <output id="oAlphaBlur"></output></label><input type="range" id="alphaBlur" min="0" max="10" step="0.5" value="0"></div>
+    </div>
+
+    <div id="aiPanel" style="display:none">
+      <div class="note" style="margin:12px 0"><b>عزل أشخاص بدون شاشة خضراء</b> بنموذج MediaPipe من Google (مجاني).
+      أول استعمال يحتاج إنترنت لتحميل النموذج، وبعدها بيشتغل من الكاش إذا سمح المتصفح/البرنامج.
+      مخصص للأشخاص أساساً، وممكن يغلط بالشعر واليدين السريعة.</div>
+      <div class="row" style="margin-bottom:12px"><button class="btn" id="aiLoadBtn">تحميل نموذج الذكاء الاصطناعي</button></div>
+      <div class="ctrl"><label>عتبة القناع <output id="oAiThresh"></output></label><input type="range" id="aiThresh" min="5" max="95" value="50"></div>
+      <div class="ctrl"><label>نعومة الحواف <output id="oAiSoft"></output></label><input type="range" id="aiSoft" min="0" max="100" value="40"></div>
+      <div class="ctrl"><label>تقليص الحافة <output id="oAiShrink"></output></label><input type="range" id="aiShrink" min="0" max="100" value="0"></div>
+      <div class="ctrl"><label>تنعيم زمني ضد الوميض <output id="oAiSmooth"></output></label><input type="range" id="aiSmooth" min="0" max="95" value="55"></div>
+    </div>
+
+    <h3>٢) الإطار والخلفية البديلة</h3>
+    <div class="ctrl"><label>أبعاد التصدير</label>
+      <select id="sizeSel">
+        <option value="orig">الأصلي</option>
+        <option value="1080x1920">عامودي للايف 9:16 ‏(1080×1920)</option>
+        <option value="1080x1080">مربع 1:1 ‏(1080×1080)</option>
+        <option value="1920x1080">أفقي 16:9 ‏(1920×1080)</option>
+        <option value="720x1280">عامودي خفيف 720×1280</option>
+      </select>
+    </div>
+    <div class="ctrl"><label>تحجيم التصميم <output id="oScale"></output></label><input type="range" id="scale" min="30" max="200" value="100"></div>
+    <div class="grid2">
+      <div class="ctrl"><label>إزاحة يمين/يسار <output id="oOffX"></output></label><input type="range" id="offX" min="-50" max="50" value="0"></div>
+      <div class="ctrl"><label>إزاحة فوق/تحت <output id="oOffY"></output></label><input type="range" id="offY" min="-50" max="50" value="0"></div>
+    </div>
+    <div class="ctrl"><label>الخلفية بعد الإزالة</label>
+      <select id="bgSel">
+        <option value="transparent">شفافة (للأليرتات وOBS)</option>
+        <option value="color">لون ثابت</option>
+        <option value="blur">تمويه الخلفية الأصلية</option>
+        <option value="image">صورة أختارها</option>
+        <option value="green">أخضر كروما</option>
+      </select>
+    </div>
+    <div class="row" id="bgColorRow" style="display:none;margin-bottom:12px">
+      <input type="color" id="bgColor" value="#101014"><span style="font-size:13px;color:var(--muted)">لون الخلفية</span>
+    </div>
+    <div class="row" id="bgImageRow" style="display:none;margin-bottom:12px">
+      <button class="btn ghost" id="bgImageBtn">اختيار صورة خلفية</button>
+      <input type="file" id="bgImageInput" accept="image/*" hidden>
+    </div>
+    <div class="ctrl"><label>مقارنة قبل / بعد <output id="oCompare"></output></label><input type="range" id="compare" min="0" max="100" value="0"></div>
+    <div class="ctrl"><label>عرض المعاينة (للفحص فقط، لا يغيّر التصدير)</label>
+      <select id="viewMode">
+        <option value="normal">عادي</option>
+        <option value="matte">المات Alpha Matte (أبيض/أسود)</option>
+        <option value="black">على أسود</option>
+        <option value="white">على أبيض</option>
+        <option value="color">على لون أختاره</option>
+      </select>
+    </div>
+    <div class="row" id="viewColorRow" style="display:none;margin-bottom:12px">
+      <input type="color" id="viewColor" value="#243447"><span style="font-size:13px;color:var(--muted)">لون خلفية المعاينة</span>
+    </div>
+
+    <h3>٣) قصّ الوقت والصوت</h3>
+    <div class="grid2">
+      <div class="ctrl"><label>البداية (ثانية)</label><input type="number" id="trimStart" min="0" step="0.1" value="0"></div>
+      <div class="ctrl"><label>النهاية (ثانية)</label><input type="number" id="trimEnd" min="0" step="0.1" value="0"></div>
+    </div>
+    <label class="check" style="margin-bottom:10px"><input type="checkbox" id="keepAudio" checked> إبقاء صوت الفيديو بالتصدير</label>
+    <div class="ctrl"><label>مستوى الصوت <output id="oVol"></output></label><input type="range" id="vol" min="0" max="150" value="100"></div>
+    <div class="grid2">
+      <div class="ctrl"><label>تلاشي دخول (ث)</label><input type="number" id="fadeIn" min="0" step="0.1" value="0"></div>
+      <div class="ctrl"><label>تلاشي خروج (ث)</label><input type="number" id="fadeOut" min="0" step="0.1" value="0"></div>
+    </div>
+
+    <h3>٤) مؤثرات على التصميم</h3>
+    <div class="ctrl"><label>توهج ذهبي <output id="oGlow"></output></label><input type="range" id="glow" min="0" max="60" value="0"></div>
+    <div class="ctrl"><label>ظل <output id="oShadow"></output></label><input type="range" id="shadow" min="0" max="60" value="0"></div>
+    <div class="ctrl"><label>حدّ حول القصّ <output id="oOutline"></output></label><input type="range" id="outline" min="0" max="12" value="0"></div>
+    <div class="row" style="margin-bottom:12px"><input type="color" id="outlineColor" value="#c7a45a"><span style="font-size:13px;color:var(--muted)">لون الحدّ والتوهج</span></div>
+    <div class="ctrl"><label>تدوير الصبغة <output id="oHue"></output></label><input type="range" id="hue" min="-180" max="180" value="0"></div>
+    <div class="ctrl"><label>التشبع <output id="oSat"></output></label><input type="range" id="sat" min="0" max="200" value="100"></div>
+    <label class="check" style="margin-bottom:10px"><input type="checkbox" id="extraKeyOn"> إزالة لون إضافي</label>
+    <div class="row" style="margin-bottom:12px"><input type="color" id="extraKey" value="#ffffff"><span style="font-size:13px;color:var(--muted)">اللون الإضافي المراد إزالته</span></div>
+    <div class="ctrl"><label>قوة إزالة اللون الإضافي <output id="oExtraTol"></output></label><input type="range" id="extraTol" min="1" max="100" value="30"></div>
+
+
+    <h3>٥) ماسك وقصّ Pro</h3>
+    <p class="note" style="margin-bottom:10px"><b>Garbage Matte:</b> قصّ حواف الإطار لحذف حواف الشاشة الخضراء والستاندات والأسلاك من الأطراف.</p>
+    <div class="grid2">
+      <div class="ctrl"><label>قصّ من اليمين <output id="oGbR"></output></label><input type="range" id="gbR" min="0" max="45" value="0"></div>
+      <div class="ctrl"><label>قصّ من اليسار <output id="oGbL"></output></label><input type="range" id="gbL" min="0" max="45" value="0"></div>
+      <div class="ctrl"><label>قصّ من فوق <output id="oGbT"></output></label><input type="range" id="gbT" min="0" max="45" value="0"></div>
+      <div class="ctrl"><label>قصّ من تحت <output id="oGbB"></output></label><input type="range" id="gbB" min="0" max="45" value="0"></div>
+    </div>
+    <div class="ctrl"><label>نعومة قصّ الحواف <output id="oGbSoft"></output></label><input type="range" id="gbSoft" min="0" max="60" value="8"></div>
+    <div class="ctrl"><label>فرشاة الماسك</label>
+      <div class="chips" id="brushChips">
+        <button class="chip on" data-brush="off">إيقاف</button>
+        <button class="chip" data-brush="erase">🧽 احذف منطقة</button>
+        <button class="chip" data-brush="keep">🛡 احمِ / أبقِ منطقة</button>
+      </div>
+    </div>
+    <div class="ctrl"><label>حجم الفرشاة <output id="oBrushSize"></output></label><input type="range" id="brushSize" min="1" max="25" value="7"></div>
+    <div class="row" style="margin-bottom:10px">
+      <button class="btn ghost" id="brushUndo">تراجع عن آخر رسمة</button>
+      <button class="btn ghost" id="brushClear">مسح كل الفرشاة</button>
+    </div>
+    <p class="note" style="margin-bottom:10px">ارسم فوق المعاينة مباشرة. بصراحة: مناطق الفرشاة <b>ثابتة بمكانها</b> ولا تتتبع حركة الشخص أو التصميم، فهي ممتازة للصور ولإزالة شي ثابت بالفيديو.</p>
+
+    <h3>٦) تصحيح اللون واللفّ الضوئي</h3>
+    <div class="ctrl"><label>سطوع المقدمة <output id="oBrightness"></output></label><input type="range" id="brightness" min="-100" max="100" value="0"></div>
+    <div class="ctrl"><label>تباين المقدمة <output id="oContrast"></output></label><input type="range" id="contrast" min="-100" max="100" value="0"></div>
+    <div class="ctrl"><label>حرارة اللون (بارد ↔ دافئ) <output id="oTemp"></output></label><input type="range" id="temp" min="-100" max="100" value="0"></div>
+    <div class="ctrl"><label>قوة اللفّ الضوئي Light Wrap <output id="oWrap"></output></label><input type="range" id="wrap" min="0" max="100" value="0"></div>
+    <div class="ctrl"><label>عرض اللفّ حول الحواف <output id="oWrapWidth"></output></label><input type="range" id="wrapWidth" min="1" max="60" value="14"></div>
+    <div class="row" style="margin-bottom:12px"><input type="color" id="wrapColor" value="#c7a45a"><span style="font-size:13px;color:var(--muted)">لون اللفّ (عادة لون خلفيتك الجديدة)</span></div>
+
+    <h3>٧) أدوات أليرت</h3>
+    <div class="row" style="margin-bottom:10px">
+      <label class="check"><input type="checkbox" id="flipH"> قلب أفقي</label>
+      <label class="check"><input type="checkbox" id="flipV"> قلب عامودي</label>
+      <label class="check"><input type="checkbox" id="boomerang"> عكس / بوومرانغ للوب</label>
+    </div>
+    <div class="ctrl"><label>تدوير <output id="oRotate"></output></label><input type="range" id="rotate" min="-180" max="180" value="0"></div>
+    <div class="ctrl"><label>سرعة التشغيل والتصدير <output id="oSpeed"></output></label><input type="range" id="speed" min="25" max="200" value="100"></div>
+    <p class="note" style="margin-bottom:10px">البوومرانغ بيشغّل المقطع لقدام وبعدين بالعكس حتى يلفّ بدون قفزة. بصراحة: الصوت بينكتم بنص العكس حتى ما يطلع معكوساً ومزعجاً.</p>
+    <div class="ctrl"><label>نص فوق التصميم (اسم الداعم / الهدية)</label><input type="text" id="alertText" placeholder="مثال: شكراً يا بطل 👑"></div>
+    <div class="grid2">
+      <div class="ctrl"><label>حجم النص <output id="oTextSize"></output></label><input type="range" id="textSize" min="2" max="16" value="7"></div>
+      <div class="ctrl"><label>مكان النص</label>
+        <select id="textPos"><option value="bottom">تحت</option><option value="center">بالنص</option><option value="top">فوق</option></select>
+      </div>
+    </div>
+    <div class="ctrl"><label>خط النص</label>
+      <select id="textFont">
+        <option value="'Segoe UI',Tahoma,Arial">عريض واضح</option>
+        <option value="Tahoma,Arial">Tahoma</option>
+        <option value="Arial">Arial</option>
+        <option value="Georgia,serif">كلاسيكي</option>
+      </select>
+    </div>
+    <div class="row" style="margin-bottom:12px">
+      <input type="color" id="textColor" value="#f0d696"><span style="font-size:13px;color:var(--muted)">لون النص</span>
+      <label class="check"><input type="checkbox" id="textStroke" checked> حدّ أسود حول النص</label>
+    </div>
+
+    <h3>٨) Presets — إعدادات جاهزة</h3>
+    <div class="ctrl"><label>اختر Preset</label><select id="presetSel"></select></div>
+    <div class="row" style="margin-bottom:10px">
+      <button class="btn" id="presetApply">تطبيق</button>
+      <button class="btn ghost" id="presetDelete">حذف</button>
+      <button class="btn ghost" id="presetExport">تصدير ملف Preset</button>
+      <button class="btn ghost" id="presetImportBtn">استيراد Preset</button>
+      <input type="file" id="presetImport" accept=".json,application/json" hidden>
+    </div>
+    <div class="ctrl"><label>اسم Preset جديد من إعداداتي الحالية</label><input type="text" id="presetName" placeholder="مثال: أليرت التاج الذهبي"></div>
+    <div class="row" style="margin-bottom:12px"><button class="btn ghost" id="presetSave">حفظ إعداداتي كـ Preset</button></div>
+
+    <h3>٩) معالجة دفعات Batch</h3>
+    <p class="note" style="margin-bottom:10px">اختر عدة فيديوهات/صور مرة وحدة، وبيتطبق عليها <b>نفس إعداداتك الحالية</b> واحداً ورا الثاني.
+    بنسخة البرنامج على الكمبيوتر بتختار مجلداً وتنحفظ النتائج فيه؛ وبالمتصفح بتنزل ملفاً ملفاً.</p>
+    <div class="row" style="margin-bottom:10px">
+      <button class="btn ghost" id="batchPickBtn">اختيار ملفات الدفعة</button>
+      <input type="file" id="batchInput" accept="video/*,image/*,.mov,.mkv" multiple hidden>
+      <button class="btn" id="batchStart" disabled>بدء المعالجة</button>
+      <button class="btn danger" id="batchCancel" style="display:none">إلغاء الدفعة</button>
+    </div>
+    <div class="batchList" id="batchList">ما في ملفات بالدفعة بعد.</div>
+
+    <div id="exportBar">
+      <h3>١٠) التصدير</h3>
+      <div class="note" style="margin-bottom:10px"><b>WebM شفاف</b> هو الأساسي للأليرتات (شفافية فعلية + صوت).
+      MP4 ما بيحمل شفافية أبداً، بيطلع بخلفية. التصدير بياخذ وقت المقطع نفسه تقريباً لأنه تسجيل بوقت حقيقي.</div>
+      <div class="row">
+        <button class="btn" id="exportWebm" disabled>تصدير WebM شفاف</button>
+        <button class="btn ghost" id="exportPng" disabled>PNG شفاف</button>
+        <button class="btn ghost" id="exportMp4" disabled>MP4</button>
+        <button class="btn danger" id="cancelExport" style="display:none">إلغاء التصدير</button>
+      </div>
+      <div id="progressWrap"><div id="progressFill"></div></div>
+      <div class="row" style="margin-top:12px">
+        <button class="btn ghost" id="newFileBtn">ملف جديد</button>
+        <button class="btn ghost" id="resetBtn">إعادة تعيين الإعدادات</button>
+      </div>
+      <p class="note" style="margin-top:12px"><b>اختصارات:</b> مسافة = تشغيل/إيقاف · Ctrl+O = فتح ملف · Ctrl+E = تصدير WebM · B = فرشاة الحذف.</p>
+      <p class="note" style="margin-top:12px">حدود بصراحة: MOV بيشتغل حسب ترميزه، GIF بينقرأ إطاراً واحداً،
+      والذكاء الاصطناعي للأشخاص وممكن يغلط بالشعر والحركة السريعة. إعداداتك بتنحفظ على جهازك تلقائياً.</p>
+    </div>
+  </aside>
+</main>
+<input type="file" id="fileInput" accept="video/*,image/*,.mov,.mkv" hidden>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const els = {};
+['dropZone','emptyState','previewBox','outCanvas','beforeCanvas','compareLine','transport','playBtn','seek','timeLabel','status',
+ 'modeChroma','modeAI','chromaPanel','aiPanel','keyColor','pickerBtn','tol','soft','despill','choke','clean','alphaBlur',
+ 'aiLoadBtn','aiThresh','aiSoft','aiShrink','aiSmooth','sizeSel','scale','offX','offY','bgSel','bgColor','bgColorRow','bgImageRow','bgImageBtn','bgImageInput','compare',
+ 'trimStart','trimEnd','keepAudio','vol','fadeIn','fadeOut','glow','shadow','outline','outlineColor','hue','sat','extraKeyOn','extraKey','extraTol',
+ 'exportWebm','exportPng','exportMp4','cancelExport','progressWrap','progressFill','newFileBtn','resetBtn','pickBtn','fileInput',
+ 'autoKeyBtn','viewMode','viewColor','viewColorRow','gbR','gbL','gbT','gbB','gbSoft','brushSize','brushUndo','brushClear',
+ 'brightness','contrast','temp','wrap','wrapWidth','wrapColor','flipH','flipV','boomerang','rotate','speed',
+ 'alertText','textSize','textPos','textFont','textColor','textStroke',
+ 'presetSel','presetApply','presetDelete','presetExport','presetImportBtn','presetImport','presetName','presetSave',
+ 'batchPickBtn','batchInput','batchStart','batchCancel','batchList']
+ .forEach(id => els[id] = $(id));
+
+const outCtx = els.outCanvas.getContext('2d', { willReadFrequently: true });
+const beforeCtx = els.beforeCanvas.getContext('2d');
+const srcCanvas = document.createElement('canvas');
+const srcCtx = srcCanvas.getContext('2d', { willReadFrequently: true });
+const cutCanvas = document.createElement('canvas');
+const cutCtx = cutCanvas.getContext('2d', { willReadFrequently: true });
+const brushCanvas = document.createElement('canvas');
+const brushCtx = brushCanvas.getContext('2d', { willReadFrequently: true });
+const wrapCanvas = document.createElement('canvas');
+const wrapCtx = wrapCanvas.getContext('2d', { willReadFrequently: true });
+const maskCanvas = document.createElement('canvas');
+const maskCtx = maskCanvas.getContext('2d', { willReadFrequently: true });
+
+let mode = 'chroma';           // chroma | ai
+let source = null;             // {kind:'video'|'image'|'example', el, w, h, duration, name}
+let bgImage = null;
+let picking = false;
+let rafId = null;
+let exampleStart = performance.now();
+let exporting = false;
+let exportCancel = false;
+let mediaRecorder = null;
+
+function setStatus(html){ els.status.innerHTML = html; }
+function fmtTime(s){ if(!isFinite(s)||s<0)s=0; const m=Math.floor(s/60), ss=Math.floor(s%60); return m+':'+String(ss).padStart(2,'0'); }
+function hexToRgb(hex){ const n=parseInt(hex.slice(1),16); return [n>>16&255, n>>8&255, n&255]; }
+
+
+/*PURE-START*/
+function medianOf(arr){
+  if(!arr.length) return 0;
+  const a = [...arr].sort((x,y)=>x-y);
+  const m = Math.floor(a.length/2);
+  return a.length % 2 ? a[m] : Math.round((a[m-1]+a[m])/2);
+}
+function detectKeyColor(data, w, h){
+  const rs=[], gs=[], bs=[];
+  const step = Math.max(1, Math.floor(Math.min(w,h)/80));
+  const push = (x,y) => { const i=(y*w+x)*4; rs.push(data[i]); gs.push(data[i+1]); bs.push(data[i+2]); };
+  for(let x=0;x<w;x+=step){ push(x,0); push(x,h-1); }
+  for(let y=0;y<h;y+=step){ push(0,y); push(w-1,y); }
+  return [medianOf(rs), medianOf(gs), medianOf(bs)];
+}
+function smoothstep01(x){ x = x<0?0:x>1?1:x; return x*x*(3-2*x); }
+function garbageFactor(x, y, w, h, o){
+  const s = Math.max(1, o.soft||1);
+  let f = 1;
+  if(o.l>0) f = Math.min(f, smoothstep01((x-(o.l*w-s/2))/s));
+  if(o.r>0) f = Math.min(f, smoothstep01(((w-o.r*w+s/2)-x)/s));
+  if(o.t>0) f = Math.min(f, smoothstep01((y-(o.t*h-s/2))/s));
+  if(o.b>0) f = Math.min(f, smoothstep01(((h-o.b*h+s/2)-y)/s));
+  return f;
+}
+function applyGarbageMatte(data, w, h, o){
+  if(!o.l && !o.r && !o.t && !o.b) return data;
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+    const i=(y*w+x)*4;
+    if(data[i+3]) data[i+3] = Math.round(data[i+3] * garbageFactor(x,y,w,h,o));
+  }
+  return data;
+}
+function applyColorCorrection(data, o){
+  const bright = (o.brightness||0) * 1.2;
+  const c = (o.contrast||0) * 1.27;
+  const factor = (259*(c+255)) / (255*(259-c));
+  const temp = (o.temperature||0) * 0.55;
+  if(!bright && !o.contrast && !temp) return data;
+  for(let i=0;i<data.length;i+=4){
+    if(!data[i+3]) continue;
+    data[i]   = Math.max(0, Math.min(255, factor*(data[i]+bright-128)+128+temp));
+    data[i+1] = Math.max(0, Math.min(255, factor*(data[i+1]+bright-128)+128));
+    data[i+2] = Math.max(0, Math.min(255, factor*(data[i+2]+bright-128)+128-temp));
+  }
+  return data;
+}
+function wrapAlpha(blurredAlpha, origAlpha, strength){
+  const a = blurredAlpha * (1 - origAlpha/255) * strength;
+  return Math.max(0, Math.min(255, Math.round(a)));
+}
+function serializePreset(name, settings){
+  return JSON.stringify({ app:'orhan-alert-editor', kind:'preset', version:2, name:name||'Preset', settings }, null, 2);
+}
+function parsePreset(json){
+  const o = JSON.parse(json);
+  if(!o || typeof o !== 'object' || !o.settings || typeof o.settings !== 'object')
+    throw new Error('ملف Preset غير صالح');
+  return { name: String(o.name || 'Preset'), settings: o.settings };
+}
+/*PURE-END*/
+
+/* ---------- الإعدادات المحفوظة ---------- */
+const SETTING_IDS = ['tol','soft','despill','choke','clean','alphaBlur','aiThresh','aiSoft','aiShrink','aiSmooth',
+ 'sizeSel','scale','offX','offY','bgSel','bgColor','vol','fadeIn','fadeOut','glow','shadow','outline','outlineColor','hue','sat','extraTol','keyColor','extraKey',
+ 'gbR','gbL','gbT','gbB','gbSoft','brushSize','brightness','contrast','temp','wrap','wrapWidth','wrapColor',
+ 'rotate','speed','alertText','textSize','textPos','textFont','textColor'];
+const CHECK_IDS = ['keepAudio','extraKeyOn','flipH','flipV','boomerang','textStroke'];
+function collectSettings(){
+  const data = { mode };
+  SETTING_IDS.forEach(id => data[id] = els[id].value);
+  CHECK_IDS.forEach(id => data[id] = els[id].checked);
+  return data;
+}
+function applySettings(data){
+  if(!data) return;
+  SETTING_IDS.forEach(id => { if(data[id] !== undefined && els[id]) els[id].value = data[id]; });
+  CHECK_IDS.forEach(id => { if(data[id] !== undefined && els[id]) els[id].checked = !!data[id]; });
+  setMode(data.mode === 'ai' ? 'ai' : 'chroma');
+  syncKeyChips(); syncOutputs();
+  els.bgSel.dispatchEvent(new Event('change'));
+  resizeCanvases();
+  saveSettings();
+}
+function saveSettings(){
+  try{ localStorage.setItem('alert-editor-settings', JSON.stringify(collectSettings())); }catch(e){}
+}
+function loadSettings(){
+  try{
+    const data = JSON.parse(localStorage.getItem('alert-editor-settings') || 'null');
+    if(data) applySettings(data);
+  }catch(e){}
+}
+
+/* ---------- تحميل الملفات ---------- */
+function showStage(){
+  els.emptyState.style.display = 'none';
+  els.previewBox.style.display = 'grid';
+  els.transport.style.display = source && source.kind === 'video' ? 'flex' : 'none';
+  ['exportWebm','exportPng','exportMp4'].forEach(id => els[id].disabled = !source);
+  if(source && source.kind !== 'video') els.exportWebm.disabled = source.kind !== 'example';
+  resizeCanvases();
+  startLoop();
+}
+let previewDir = 1;
+function setSource(src){
+  if(source && source.kind === 'video'){ source.el.pause(); }
+  source = src;
+  previewDir = 1;
+  if(src.kind === 'video') src.el.playbackRate = els.speed.value/100;
+  els.trimStart.value = 0;
+  els.trimEnd.value = src.duration ? src.duration.toFixed(1) : 0;
+  showStage();
+  setStatus('تم تحميل <b>' + src.name + '</b> (' + src.w + '×' + src.h + ')' +
+    (src.duration ? ' — المدة ' + fmtTime(src.duration) : '') + '. حرّك المنزلقات وشوف النتيجة فوراً.');
+}
+function loadFile(file){
+  return new Promise(resolve => {
+    if(!file) return resolve(null);
+    const url = URL.createObjectURL(file);
+    if(file.type.startsWith('video/') || /\.(mov|mkv|mp4|webm)$/i.test(file.name)){
+      const v = document.createElement('video');
+      v.src = url; v.loop = true; v.playsInline = true; v.crossOrigin = 'anonymous';
+      v.onloadedmetadata = () => {
+        const src = { kind:'video', el:v, w:v.videoWidth, h:v.videoHeight, duration:v.duration, name:file.name };
+        setSource(src);
+        v.volume = Math.min(1, els.vol.value/100);
+        v.play().catch(()=>{});
+        els.playBtn.textContent = '⏸ إيقاف';
+        resolve(src);
+      };
+      v.onerror = () => { setStatus('ما قدرت أقرأ هالفيديو. إذا كان MOV فترميزه ممكن ما يكون مدعوماً هنا؛ جرّب تحويله MP4 أو WebM.'); resolve(null); };
+    } else if(file.type.startsWith('image/')){
+      const img = new Image();
+      img.onload = () => {
+        const src = { kind:'image', el:img, w:img.naturalWidth, h:img.naturalHeight, duration:0, name:file.name };
+        setSource(src); resolve(src);
+      };
+      img.onerror = () => { setStatus('ما قدرت أقرأ هالصورة.'); resolve(null); };
+      img.src = url;
+    } else {
+      setStatus('هالنوع غير مدعوم. اختر فيديو أو صورة.');
+      resolve(null);
+    }
+  });
+}
+els.pickBtn.onclick = async () => {
+  if(window.alertEditor && window.alertEditor.isElectron){
+    try{
+      const r = await window.alertEditor.openFile();
+      if(!r.canceled) loadFile(new File([r.data], r.name));
+      return;
+    }catch(e){ /* نكمل بالاختيار العادي */ }
+  }
+  els.fileInput.click();
+};
+els.fileInput.onchange = () => { loadFile(els.fileInput.files[0]); els.fileInput.value=''; };
+['dragenter','dragover'].forEach(ev => els.dropZone.addEventListener(ev, e => { e.preventDefault(); els.dropZone.classList.add('drag'); }));
+['dragleave','drop'].forEach(ev => els.dropZone.addEventListener(ev, e => { e.preventDefault(); els.dropZone.classList.remove('drag'); }));
+els.dropZone.addEventListener('drop', e => loadFile(e.dataTransfer.files[0]));
+document.addEventListener('paste', e => {
+  const item = [...(e.clipboardData||{}).items||[]].find(i => i.type.startsWith('image/') || i.type.startsWith('video/'));
+  if(item) loadFile(item.getAsFile());
+});
+els.bgImageBtn.onclick = () => els.bgImageInput.click();
+els.bgImageInput.onchange = () => {
+  const f = els.bgImageInput.files[0]; if(!f) return;
+  const img = new Image();
+  img.onload = () => { bgImage = img; setStatus('تم اختيار صورة الخلفية.'); };
+  img.src = URL.createObjectURL(f);
+};
+
+/* ---------- المثال الجاهز: تاج ذهبي متحرك مرسوم عندنا ---------- */
+const exampleCanvas = document.createElement('canvas');
+exampleCanvas.width = 960; exampleCanvas.height = 540;
+let exampleBg = '#00b140';
+function drawExample(){
+  const c = exampleCanvas.getContext('2d');
+  const t = (performance.now() - exampleStart) / 1000;
+  c.fillStyle = exampleBg; c.fillRect(0,0,960,540);
+  const bob = Math.sin(t*2) * 16;
+  const cx = 480, cy = 270 + bob;
+  c.save();
+  c.translate(cx, cy);
+  c.rotate(Math.sin(t*1.4) * 0.05);
+  const grad = c.createLinearGradient(0,-150,0,130);
+  grad.addColorStop(0,'#f0d696'); grad.addColorStop(0.55,'#c7a45a'); grad.addColorStop(1,'#8a6c2f');
+  c.fillStyle = grad;
+  c.beginPath();
+  c.moveTo(-190,110); c.lineTo(-215,-80); c.lineTo(-95,10); c.lineTo(0,-140);
+  c.lineTo(95,10); c.lineTo(215,-80); c.lineTo(190,110); c.closePath(); c.fill();
+  c.fillRect(-190,110,380,44);
+  [[-215,-95],[0,-158],[215,-95]].forEach(([x,y])=>{ c.beginPath(); c.arc(x,y,26,0,Math.PI*2); c.fill(); });
+  c.fillStyle = '#7a1f1f';
+  [-110,0,110].forEach(x=>{ c.beginPath(); c.arc(x,132,17,0,Math.PI*2); c.fill(); });
+  c.restore();
+  c.fillStyle = exampleBg === '#ffffff' ? '#222' : '#fff';
+  c.font = 'bold 44px Arial'; c.textAlign = 'center';
+  c.fillText('ORHAN', 480, 480 + bob*0.4);
+}
+document.querySelectorAll('[data-example]').forEach(btn => {
+  btn.onclick = () => {
+    const kind = btn.dataset.example;
+    exampleBg = kind === 'green' ? '#00b140' : kind === 'black' ? '#000000' : '#ffffff';
+    els.keyColor.value = exampleBg;
+    syncKeyChips();
+    exampleStart = performance.now();
+    setSource({ kind:'example', el:exampleCanvas, w:960, h:540, duration:6, name:'مثال التاج الذهبي' });
+  };
+});
+
+/* ---------- أبعاد العمل ---------- */
+function workSize(forExport){
+  if(!source) return { w:960, h:540 };
+  let w, h;
+  if(els.sizeSel.value === 'orig'){ w = source.w; h = source.h; }
+  else { [w,h] = els.sizeSel.value.split('x').map(Number); }
+  const maxDim = forExport ? 1920 : 960;
+  const k = Math.min(1, maxDim / Math.max(w,h));
+  return { w: Math.max(2, Math.round(w*k/2)*2), h: Math.max(2, Math.round(h*k/2)*2) };
+}
+function resizeCanvases(){
+  const { w, h } = workSize(false);
+  [els.outCanvas, els.beforeCanvas, srcCanvas, cutCanvas, maskCanvas].forEach(c => { c.width = w; c.height = h; });
+}
+els.sizeSel.onchange = () => { resizeCanvases(); saveSettings(); };
+
+/* رسم المصدر داخل الإطار مع التحجيم والإزاحة */
+function drawSource(ctx, w, h){
+  ctx.clearRect(0,0,w,h);
+  if(!source) return;
+  if(source.kind === 'example') drawExample();
+  const scale = els.scale.value/100;
+  const fit = Math.min(w/source.w, h/source.h) * scale;
+  const dw = source.w*fit, dh = source.h*fit;
+  const dx = (w-dw)/2 + els.offX.value/100*w;
+  const dy = (h-dh)/2 + els.offY.value/100*h;
+  ctx.save();
+  ctx.filter = 'hue-rotate(' + els.hue.value + 'deg) saturate(' + els.sat.value + '%)';
+  ctx.translate(dx+dw/2, dy+dh/2);
+  ctx.rotate((+els.rotate.value) * Math.PI/180);
+  ctx.scale(els.flipH.checked ? -1 : 1, els.flipV.checked ? -1 : 1);
+  ctx.drawImage(source.el, -dw/2, -dh/2, dw, dh);
+  ctx.restore();
+}
+
+/* ---------- الكروما ---------- */
+function chromaKey(imgData, keyHex, tolPct, softPct, despillPct, chokePct, cleanPct){
+  const [kr,kg,kb] = hexToRgb(keyHex);
+  const d = imgData.data;
+  const tol = tolPct/100 * 255;
+  const soft = Math.max(1, softPct/100 * 160);
+  const choke = chokePct/100 * 90;
+  const clean = cleanPct/100 * 0.45;
+  const despill = despillPct/100;
+  const keyMax = Math.max(kr,kg,kb), keyMin = Math.min(kr,kg,kb);
+  const keyCh = keyMax===kr?0:keyMax===kg?1:2;
+  const isNeutral = (keyMax-keyMin) < 28; // أبيض/أسود/رمادي
+  for(let i=0;i<d.length;i+=4){
+    const r=d[i], g=d[i+1], b=d[i+2];
+    let dist;
+    if(isNeutral && keyMax > 200){
+      // أبيض: الشفافية حسب أغمق قناة، حتى يضل التصميم الملوّن الفاتح معتماً
+      dist = 255 - Math.min(r,g,b);
+    } else if(isNeutral && keyMax < 55){
+      // أسود: الشفافية حسب أفتح قناة، حتى يضل التوهج والتصميم ظاهرين
+      dist = Math.max(r,g,b);
+    } else {
+      dist = Math.sqrt((r-kr)*(r-kr)+(g-kg)*(g-kg)+(b-kb)*(b-kb)) * 0.72;
+    }
+    let a = (dist - tol - choke) / soft;
+    a = a<0?0:a>1?1:a;
+    a = a*a*(3-2*a); // smoothstep
+    if(a < clean) a = 0;
+    else if(a > 1-clean) a = 1;
+    if(despill > 0 && !isNeutral && a > 0){
+      // تقليل قناة لون الخلفية الزائدة عن بقية القنوات
+      const others = [r,g,b].filter((_,idx)=>idx!==keyCh);
+      const limit = Math.max(...others);
+      const idx = i+keyCh;
+      if(d[idx] > limit) d[idx] = Math.round(d[idx] - (d[idx]-limit)*despill);
+    }
+    d[i+3] = Math.round(d[i+3] * a);
+  }
+  return imgData;
+}
+function extraKeyPass(imgData){
+  if(!els.extraKeyOn.checked) return imgData;
+  return chromaKey(imgData, els.extraKey.value, +els.extraTol.value, 30, 0, 0, 0);
+}
+
+/* ---------- الذكاء الاصطناعي: MediaPipe Selfie Segmentation ---------- */
+let aiSeg = null, aiReady = false, aiBusy = false, aiMask = null, prevMaskAlpha = null;
+els.aiLoadBtn.onclick = async () => {
+  els.aiLoadBtn.disabled = true;
+  setStatus('عم حمّل نموذج عزل الأشخاص… أول مرة تحتاج إنترنت.');
+  try{
+    await loadScript('https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/selfie_segmentation.js');
+    aiSeg = new SelfieSegmentation({ locateFile: f =>
+      'https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/' + f });
+    aiSeg.setOptions({ modelSelection: 1 });
+    aiSeg.onResults(res => {
+      aiMask = res.segmentationMask;
+      aiReady = true; aiBusy = false;
+    });
+    // تهيئة فعلية بصورة صغيرة حتى نتأكد أن النموذج اشتغل
+    const test = document.createElement('canvas'); test.width = 64; test.height = 64;
+    await aiSeg.send({ image: test });
+    setStatus('<b>نموذج الذكاء الاصطناعي جاهز.</b> عزل الأشخاص شغال محلياً على جهازك.');
+    els.aiLoadBtn.textContent = 'النموذج جاهز ✓';
+  }catch(err){
+    aiSeg = null; aiReady = false; aiBusy = false;
+    els.aiLoadBtn.disabled = false;
+    setStatus('ما قدرت حمّل نموذج الذكاء الاصطناعي (تحقق من الإنترنت أول مرة). بقيت على <b>الكروما</b> وهي شغالة.');
+  }
+};
+function loadScript(src){
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = src; s.onload = resolve; s.onerror = reject;
+    document.head.appendChild(s);
+  });
+}
+function aiAlphaPass(imgData, w, h){
+  if(!aiMask) return imgData;
+  maskCtx.clearRect(0,0,w,h);
+  maskCtx.drawImage(aiMask, 0, 0, w, h);
+  const mask = maskCtx.getImageData(0,0,w,h).data;
+  const d = imgData.data;
+  const thresh = els.aiThresh.value/100 + els.aiShrink.value/100*0.35;
+  const soft = Math.max(0.02, els.aiSoft.value/100 * 0.45);
+  const smooth = els.aiSmooth.value/100;
+  if(!prevMaskAlpha || prevMaskAlpha.length !== w*h) prevMaskAlpha = new Float32Array(w*h);
+  for(let p=0, i=0; p<w*h; p++, i+=4){
+    let m = mask[i]/255;
+    let a = (m - thresh) / soft + 0.5;
+    a = a<0?0:a>1?1:a;
+    a = a*a*(3-2*a);
+    a = prevMaskAlpha[p]*smooth + a*(1-smooth);
+    prevMaskAlpha[p] = a;
+    d[i+3] = Math.round(d[i+3] * a);
+  }
+  return imgData;
+}
+async function aiSendFrame(){
+  if(mode !== 'ai' || !aiSeg || aiBusy || !source) return;
+  aiBusy = true;
+  try{ await aiSeg.send({ image: srcCanvas }); }
+  catch(e){ aiBusy = false; }
+}
+
+
+/* ---------- فرشاة الماسك: مناطق ثابتة احذف/احمِ ---------- */
+let brushMode = 'off';
+let brushStrokes = [];
+let brushDrawing = null;
+let brushDirty = true;
+function redrawBrushCanvas(w, h){
+  brushCanvas.width = w; brushCanvas.height = h;
+  brushCtx.fillStyle = 'rgb(128,128,128)';
+  brushCtx.fillRect(0,0,w,h);
+  brushCtx.lineCap = 'round'; brushCtx.lineJoin = 'round';
+  brushStrokes.forEach(st => {
+    brushCtx.strokeStyle = st.mode === 'erase' ? 'rgb(0,0,0)' : 'rgb(255,255,255)';
+    brushCtx.fillStyle = brushCtx.strokeStyle;
+    brushCtx.lineWidth = Math.max(1, st.size/100*w);
+    if(st.points.length === 1){
+      brushCtx.beginPath();
+      brushCtx.arc(st.points[0][0]*w, st.points[0][1]*h, brushCtx.lineWidth/2, 0, Math.PI*2);
+      brushCtx.fill();
+    } else {
+      brushCtx.beginPath();
+      st.points.forEach(([x,y],i) => i ? brushCtx.lineTo(x*w,y*h) : brushCtx.moveTo(x*w,y*h));
+      brushCtx.stroke();
+    }
+  });
+  brushDirty = false;
+}
+function applyBrushMask(imgData, w, h){
+  if(!brushStrokes.length) return imgData;
+  if(brushDirty || brushCanvas.width !== w || brushCanvas.height !== h) redrawBrushCanvas(w,h);
+  const b = brushCtx.getImageData(0,0,w,h).data;
+  const d = imgData.data;
+  for(let i=0;i<d.length;i+=4){
+    const v = b[i];
+    if(v < 128) d[i+3] = Math.round(d[i+3] * v/128);
+    else if(v > 128) d[i+3] = Math.max(d[i+3], Math.round((v-128)/127*255));
+  }
+  return imgData;
+}
+function setBrushMode(m){
+  brushMode = m;
+  document.querySelectorAll('#brushChips .chip').forEach(ch =>
+    ch.classList.toggle('on', ch.dataset.brush === m));
+  els.outCanvas.classList.toggle('brushing', m !== 'off');
+  if(m !== 'off') setStatus('فرشاة ' + (m==='erase' ? '<b>الحذف</b>' : '<b>الحماية</b>') +
+    ': ارسم فوق المعاينة. المنطقة ثابتة ولا تتتبع الحركة.');
+}
+document.querySelectorAll('#brushChips .chip').forEach(ch => ch.onclick = () => setBrushMode(ch.dataset.brush));
+els.brushUndo.onclick = () => { brushStrokes.pop(); brushDirty = true; setStatus('تراجعت عن آخر رسمة فرشاة.'); };
+els.brushClear.onclick = () => { brushStrokes = []; brushDirty = true; setStatus('انمسحت كل مناطق الفرشاة.'); };
+function brushPoint(e){
+  const rect = els.outCanvas.getBoundingClientRect();
+  return [Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width)),
+          Math.max(0,Math.min(1,(e.clientY-rect.top)/rect.height))];
+}
+els.outCanvas.addEventListener('pointerdown', e => {
+  if(brushMode === 'off') return;
+  e.preventDefault();
+  els.outCanvas.setPointerCapture(e.pointerId);
+  brushDrawing = { mode: brushMode, size: +els.brushSize.value, points: [brushPoint(e)] };
+  brushStrokes.push(brushDrawing);
+  brushDirty = true;
+});
+els.outCanvas.addEventListener('pointermove', e => {
+  if(!brushDrawing) return;
+  brushDrawing.points.push(brushPoint(e));
+  brushDirty = true;
+});
+['pointerup','pointercancel'].forEach(ev =>
+  els.outCanvas.addEventListener(ev, () => { brushDrawing = null; }));
+
+/* ---------- كشف لون الخلفية تلقائياً ---------- */
+els.autoKeyBtn.onclick = () => {
+  if(!source){ setStatus('اختر ملفاً أولاً حتى أكشف لون خلفيته.'); return; }
+  const w = srcCanvas.width, h = srcCanvas.height;
+  drawSource(srcCtx, w, h);
+  let data;
+  try{ data = srcCtx.getImageData(0,0,w,h).data; }
+  catch(e){ setStatus('ما قدرت أقرأ إطار المعاينة للكشف التلقائي.'); return; }
+  const [r,g,b] = detectKeyColor(data, w, h);
+  els.keyColor.value = '#' + [r,g,b].map(v=>v.toString(16).padStart(2,'0')).join('');
+  setMode('chroma');
+  syncKeyChips(); saveSettings();
+  setStatus('كشفت لون الخلفية من حواف الإطار: <b>' + els.keyColor.value + '</b>. عدّل قوة الإزالة إذا لزم.');
+};
+els.viewMode.onchange = () => {
+  els.viewColorRow.style.display = els.viewMode.value === 'color' ? 'flex' : 'none';
+  if(els.viewMode.value === 'matte')
+    setStatus('عرض المات: الأبيض = بيضل ظاهر، الأسود = شفاف. أي بقع رمادية بالخلفية يعني القصّ بده تنظيف.');
+};
+
+/* ---------- تركيب الإطار النهائي ---------- */
+function renderFrame(targetCtx, w, h, opts){
+  opts = opts || {};
+  drawSource(srcCtx, w, h);
+  let imgData;
+  try{ imgData = srcCtx.getImageData(0,0,w,h); }
+  catch(e){ return 0; }
+  if(mode === 'ai' && aiReady){
+    imgData = aiAlphaPass(imgData, w, h);
+    aiSendFrame();
+  } else {
+    imgData = chromaKey(imgData, els.keyColor.value, +els.tol.value, +els.soft.value,
+                        +els.despill.value, +els.choke.value, +els.clean.value);
+  }
+  imgData = extraKeyPass(imgData);
+  applyColorCorrection(imgData.data, {
+    brightness: +els.brightness.value, contrast: +els.contrast.value, temperature: +els.temp.value });
+  applyBrushMask(imgData, w, h);
+  applyGarbageMatte(imgData.data, w, h, {
+    l: els.gbL.value/100, r: els.gbR.value/100, t: els.gbT.value/100, b: els.gbB.value/100,
+    soft: Math.max(1, els.gbSoft.value/100 * Math.min(w,h)) });
+  cutCtx.clearRect(0,0,w,h);
+  cutCtx.putImageData(imgData, 0, 0);
+
+  // تمويه ألفا: تنعيم القناع عبر رسم مقصوص مموّه فوق نفسه بقناع
+  const ab = parseFloat(els.alphaBlur.value);
+  if(ab > 0 && mode === 'chroma'){
+    maskCtx.clearRect(0,0,w,h);
+    maskCtx.filter = 'blur(' + ab + 'px)';
+    maskCtx.drawImage(cutCanvas, 0, 0);
+    maskCtx.filter = 'none';
+    cutCtx.clearRect(0,0,w,h);
+    cutCtx.drawImage(srcCanvas, 0, 0);
+    cutCtx.globalCompositeOperation = 'destination-in';
+    cutCtx.drawImage(maskCanvas, 0, 0);
+    cutCtx.globalCompositeOperation = 'source-over';
+  }
+
+  // نسبة الشفافية بالإطار الحالي
+  let transparentCount = 0;
+  const alphaData = imgData.data;
+  for(let i=3;i<alphaData.length;i+=16){ if(alphaData[i] < 10) transparentCount++; }
+  const transparencyPct = transparentCount / (alphaData.length/16) * 100;
+
+  const ctx = targetCtx;
+  ctx.clearRect(0,0,w,h);
+  // عرض المات للفحص فقط (لا يدخل التصدير)
+  if(!opts.forExport && els.viewMode.value === 'matte'){
+    ctx.fillStyle = '#000'; ctx.fillRect(0,0,w,h);
+    maskCtx.clearRect(0,0,w,h);
+    maskCtx.drawImage(cutCanvas, 0, 0);
+    maskCtx.globalCompositeOperation = 'source-in';
+    maskCtx.fillStyle = '#fff'; maskCtx.fillRect(0,0,w,h);
+    maskCtx.globalCompositeOperation = 'source-over';
+    ctx.drawImage(maskCanvas, 0, 0);
+    return transparencyPct;
+  }
+  // الخلفية البديلة (وعرض المعاينة على أسود/أبيض/لون للفحص فقط)
+  let bg = els.bgSel.value;
+  if(!opts.forExport && els.viewMode.value !== 'normal'){
+    ctx.fillStyle = els.viewMode.value === 'black' ? '#000'
+      : els.viewMode.value === 'white' ? '#fff' : els.viewColor.value;
+    ctx.fillRect(0,0,w,h);
+    bg = 'preview-override';
+  }
+  if(bg === 'color'){ ctx.fillStyle = els.bgColor.value; ctx.fillRect(0,0,w,h); }
+  else if(bg === 'green'){ ctx.fillStyle = '#00b140'; ctx.fillRect(0,0,w,h); }
+  else if(bg === 'blur'){
+    ctx.save(); ctx.filter = 'blur(18px) brightness(0.85)';
+    ctx.drawImage(srcCanvas, -20, -20, w+40, h+40); ctx.restore();
+  }
+  else if(bg === 'image' && bgImage){
+    const fit = Math.max(w/bgImage.naturalWidth, h/bgImage.naturalHeight);
+    const dw = bgImage.naturalWidth*fit, dh = bgImage.naturalHeight*fit;
+    ctx.drawImage(bgImage, (w-dw)/2, (h-dh)/2, dw, dh);
+  }
+  // لفّ ضوئي Light Wrap: لون حول الحواف فقط
+  if(+els.wrap.value > 0){
+    wrapCanvas.width = w; wrapCanvas.height = h;
+    wrapCtx.clearRect(0,0,w,h);
+    wrapCtx.filter = 'blur(' + Math.max(1, els.wrapWidth.value * w/960) + 'px)';
+    wrapCtx.drawImage(cutCanvas, 0, 0);
+    wrapCtx.filter = 'none';
+    wrapCtx.globalCompositeOperation = 'source-in';
+    wrapCtx.fillStyle = els.wrapColor.value;
+    wrapCtx.fillRect(0,0,w,h);
+    wrapCtx.globalCompositeOperation = 'source-over';
+    try{
+      const wrapData = wrapCtx.getImageData(0,0,w,h);
+      const wd = wrapData.data, cd = cutCtx.getImageData(0,0,w,h).data;
+      const strength = els.wrap.value/100;
+      for(let i=0;i<wd.length;i+=4) wd[i+3] = wrapAlpha(wd[i+3], cd[i+3], strength);
+      wrapCtx.putImageData(wrapData, 0, 0);
+    }catch(e){}
+    ctx.drawImage(wrapCanvas, 0, 0);
+  }
+  // حدّ حول القصّ: رسم نسخ ملوّنة مزاحة
+  const outline = +els.outline.value;
+  if(outline > 0){
+    maskCtx.clearRect(0,0,w,h);
+    maskCtx.drawImage(cutCanvas, 0, 0);
+    maskCtx.globalCompositeOperation = 'source-in';
+    maskCtx.fillStyle = els.outlineColor.value;
+    maskCtx.fillRect(0,0,w,h);
+    maskCtx.globalCompositeOperation = 'source-over';
+    for(let ang=0; ang<Math.PI*2; ang+=Math.PI/8){
+      ctx.drawImage(maskCanvas, Math.cos(ang)*outline, Math.sin(ang)*outline);
+    }
+  }
+  // ظل وتوهج
+  ctx.save();
+  if(+els.shadow.value > 0){
+    ctx.shadowColor = 'rgba(0,0,0,0.65)';
+    ctx.shadowBlur = +els.shadow.value;
+    ctx.shadowOffsetY = Math.round(els.shadow.value/3);
+  }
+  if(+els.glow.value > 0){
+    ctx.shadowColor = els.outlineColor.value;
+    ctx.shadowBlur = +els.glow.value;
+    ctx.shadowOffsetY = 0;
+  }
+  ctx.drawImage(cutCanvas, 0, 0);
+  if(+els.glow.value > 0) ctx.drawImage(cutCanvas, 0, 0);
+  ctx.restore();
+
+  // نص الأليرت فوق التصميم
+  const alertText = els.alertText.value.trim();
+  if(alertText){
+    const size = Math.max(12, els.textSize.value/100 * h);
+    ctx.save();
+    ctx.font = 'bold ' + size + 'px ' + els.textFont.value;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const ty = els.textPos.value === 'top' ? size*0.9
+      : els.textPos.value === 'center' ? h/2 : h - size*0.9;
+    ctx.shadowColor = 'rgba(0,0,0,0.7)';
+    ctx.shadowBlur = size/8;
+    if(els.textStroke.checked){
+      ctx.lineWidth = Math.max(2, size/9);
+      ctx.strokeStyle = '#000';
+      ctx.strokeText(alertText, w/2, ty);
+    }
+    ctx.fillStyle = els.textColor.value;
+    ctx.fillText(alertText, w/2, ty);
+    ctx.restore();
+  }
+  return transparencyPct;
+}
+
+/* ---------- حلقة المعاينة ---------- */
+let lastTransparency = 0;
+function startLoop(){
+  if(rafId) cancelAnimationFrame(rafId);
+  const tick = () => {
+    rafId = requestAnimationFrame(tick);
+    if(!source || exporting) return;
+    const { w, h } = workSize(false);
+    if(els.outCanvas.width !== w || els.outCanvas.height !== h) resizeCanvases();
+    lastTransparency = renderFrame(outCtx, w, h);
+    // قبل/بعد
+    const cmp = +els.compare.value;
+    if(cmp > 0){
+      beforeCtx.clearRect(0,0,w,h);
+      drawSource(beforeCtx, w, h);
+      els.beforeCanvas.style.clipPath = 'inset(0 ' + (100-cmp) + '% 0 0)';
+      els.compareLine.style.display = 'block';
+      els.compareLine.style.right = cmp + '%';
+    } else {
+      beforeCtx.clearRect(0,0,w,h);
+      els.compareLine.style.display = 'none';
+    }
+    if(source.kind === 'video'){
+      const v = source.el;
+      if(els.boomerang.checked && !v.paused || els.boomerang.checked && previewDir < 0){
+        const endT = Math.min(v.duration || 0, parseFloat(els.trimEnd.value) || v.duration || 0);
+        const startT = Math.max(0, parseFloat(els.trimStart.value) || 0);
+        if(previewDir > 0 && endT && v.currentTime >= endT - 0.05){ previewDir = -1; v.pause(); }
+        else if(previewDir < 0){
+          v.currentTime = Math.max(startT, v.currentTime - (els.speed.value/100)/60);
+          if(v.currentTime <= startT + 0.02){ previewDir = 1; v.play().catch(()=>{}); }
+        }
+      }
+      els.seek.value = v.duration ? Math.round(v.currentTime/v.duration*1000) : 0;
+      els.timeLabel.textContent = fmtTime(v.currentTime) + ' / ' + fmtTime(v.duration);
+    }
+  };
+  tick();
+}
+
+/* ---------- التحكم ---------- */
+function setMode(m){
+  mode = m;
+  els.modeChroma.classList.toggle('on', m==='chroma');
+  els.modeAI.classList.toggle('on', m==='ai');
+  els.chromaPanel.style.display = m==='chroma' ? 'block' : 'none';
+  els.aiPanel.style.display = m==='ai' ? 'block' : 'none';
+  prevMaskAlpha = null;
+  if(m==='ai' && !aiReady) setStatus('وضع الذكاء الاصطناعي: اضغط «تحميل نموذج الذكاء الاصطناعي» أولاً (يحتاج إنترنت أول مرة). لحد ما يجهز، المعاينة على الكروما.');
+  saveSettings();
+}
+els.modeChroma.onclick = () => setMode('chroma');
+els.modeAI.onclick = () => setMode('ai');
+
+function syncKeyChips(){
+  document.querySelectorAll('#keyChips .chip').forEach(ch =>
+    ch.classList.toggle('on', ch.dataset.key.toLowerCase() === els.keyColor.value.toLowerCase()));
+}
+document.querySelectorAll('#keyChips .chip').forEach(ch => {
+  ch.onclick = () => { els.keyColor.value = ch.dataset.key; syncKeyChips(); saveSettings(); };
+});
+els.keyColor.oninput = () => { syncKeyChips(); saveSettings(); };
+
+els.pickerBtn.onclick = () => {
+  picking = !picking;
+  els.pickerBtn.textContent = picking ? '🎯 اضغط الآن على لون الخلفية بالمعاينة…' : '🎯 قطّارة: اضغط على الخلفية بالمعاينة';
+  els.outCanvas.style.cursor = picking ? 'crosshair' : 'default';
+};
+els.outCanvas.addEventListener('click', e => {
+  if(!picking || !source) return;
+  const rect = els.outCanvas.getBoundingClientRect();
+  const x = Math.round((e.clientX-rect.left) / rect.width * srcCanvas.width);
+  const y = Math.round((e.clientY-rect.top) / rect.height * srcCanvas.height);
+  drawSource(srcCtx, srcCanvas.width, srcCanvas.height);
+  const px = srcCtx.getImageData(Math.max(0,Math.min(srcCanvas.width-1,x)), Math.max(0,Math.min(srcCanvas.height-1,y)), 1, 1).data;
+  els.keyColor.value = '#' + [px[0],px[1],px[2]].map(v=>v.toString(16).padStart(2,'0')).join('');
+  syncKeyChips(); saveSettings();
+  picking = false;
+  els.pickerBtn.textContent = '🎯 قطّارة: اضغط على الخلفية بالمعاينة';
+  els.outCanvas.style.cursor = 'default';
+  setStatus('التقطت لون الخلفية <b>' + els.keyColor.value + '</b>. عدّل قوة الإزالة إذا لزم.');
+});
+
+els.playBtn.onclick = () => {
+  if(!source || source.kind !== 'video') return;
+  const v = source.el;
+  if(v.paused){ v.play(); els.playBtn.textContent = '⏸ إيقاف'; }
+  else { v.pause(); els.playBtn.textContent = '▶ تشغيل'; }
+};
+els.seek.oninput = () => {
+  if(source && source.kind === 'video' && source.el.duration)
+    source.el.currentTime = els.seek.value/1000 * source.el.duration;
+};
+els.bgSel.onchange = () => {
+  els.bgColorRow.style.display = els.bgSel.value === 'color' ? 'flex' : 'none';
+  els.bgImageRow.style.display = els.bgSel.value === 'image' ? 'flex' : 'none';
+  saveSettings();
+};
+els.speed.oninput = () => {
+  if(source && source.kind === 'video') source.el.playbackRate = els.speed.value/100;
+  syncOutputs(); saveSettings();
+};
+els.vol.oninput = () => {
+  if(source && source.kind === 'video') source.el.volume = Math.min(1, els.vol.value/100);
+  syncOutputs(); saveSettings();
+};
+
+/* مخرجات المنزلقات */
+const OUTPUTS = [['tol','oTol','%'],['soft','oSoft','%'],['despill','oDespill','%'],['choke','oChoke','%'],
+ ['clean','oClean','%'],['alphaBlur','oAlphaBlur','px'],['aiThresh','oAiThresh','%'],['aiSoft','oAiSoft','%'],
+ ['aiShrink','oAiShrink','%'],['aiSmooth','oAiSmooth','%'],['scale','oScale','%'],['offX','oOffX','%'],['offY','oOffY','%'],
+ ['compare','oCompare','%'],['vol','oVol','%'],['glow','oGlow','px'],['shadow','oShadow','px'],['outline','oOutline','px'],
+ ['hue','oHue','°'],['sat','oSat','%'],['extraTol','oExtraTol','%'],
+ ['gbR','oGbR','%'],['gbL','oGbL','%'],['gbT','oGbT','%'],['gbB','oGbB','%'],['gbSoft','oGbSoft','%'],
+ ['brushSize','oBrushSize','%'],['brightness','oBrightness',''],['contrast','oContrast',''],['temp','oTemp',''],
+ ['wrap','oWrap','%'],['wrapWidth','oWrapWidth','px'],['rotate','oRotate','°'],['speed','oSpeed','%'],
+ ['textSize','oTextSize','%']];
+function syncOutputs(){
+  OUTPUTS.forEach(([id,out,suffix]) => { const o=$(out); if(o) o.textContent = els[id].value + suffix; });
+}
+document.querySelectorAll('input,select').forEach(el => {
+  el.addEventListener('input', () => { syncOutputs(); });
+  el.addEventListener('change', saveSettings);
+});
+CHECK_IDS.forEach(id => els[id].onchange = saveSettings);
+
+els.newFileBtn.onclick = () => {
+  if(source && source.kind === 'video') source.el.pause();
+  source = null;
+  els.emptyState.style.display = 'block';
+  els.previewBox.style.display = 'none';
+  els.transport.style.display = 'none';
+  ['exportWebm','exportPng','exportMp4'].forEach(id => els[id].disabled = true);
+  setStatus('جاهز لملف جديد.');
+};
+els.resetBtn.onclick = () => {
+  try{ localStorage.removeItem('alert-editor-settings'); }catch(e){}
+  location.reload();
+};
+
+/* ---------- الحفظ ---------- */
+async function saveBlob(blob, defaultName){
+  if(window.alertEditor && window.alertEditor.isElectron){
+    const buf = await blob.arrayBuffer();
+    const r = await window.alertEditor.saveFile(defaultName, buf);
+    if(r.saved) setStatus('تم الحفظ: <b>' + r.filePath + '</b>');
+    else setStatus('أُلغي الحفظ. الملف المصدّر ما انحفظ.');
+    return r.saved;
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = defaultName;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  setStatus('تم تنزيل <b>' + defaultName + '</b>');
+  return true;
+}
+function baseName(){
+  const n = source ? source.name.replace(/\.[^.]+$/,'') : 'alert-editor';
+  return n.replace(/[^\w\- ]+/g,'').trim() || 'alert-editor';
+}
+
+/* ---------- تصدير PNG ---------- */
+els.exportPng.onclick = () => {
+  if(!source) return;
+  const { w, h } = workSize(true);
+  [srcCanvas, cutCanvas, maskCanvas].forEach(c => { c.width = w; c.height = h; });
+  els.outCanvas.width = w; els.outCanvas.height = h;
+  const t = renderFrame(outCtx, w, h, { forExport: true });
+  els.outCanvas.toBlob(async blob => {
+    if(blob) await saveBlob(blob, baseName() + '-transparent.png');
+    setStatus('تصدير PNG خلص. الشفافية بالإطار: <b>' + t.toFixed(0) + '%</b> من المساحة.');
+    resizeCanvases();
+  }, 'image/png');
+};
+
+/* ---------- تصدير فيديو WebM / MP4 ---------- */
+function pickMime(kind){
+  const candidates = kind === 'mp4'
+    ? ['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4']
+    : ['video/webm;codecs=vp9,opus','video/webm;codecs=vp9','video/webm;codecs=vp8,opus','video/webm'];
+  return candidates.find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
+}
+els.cancelExport.onclick = () => { exportCancel = true; };
+
+async function exportVideo(kind, opts){
+  opts = opts || {};
+  if(!source || exporting) return;
+  const mime = pickMime(kind);
+  if(!mime){
+    setStatus(kind === 'mp4'
+      ? 'هالمحرك ما بيدعم تصدير MP4. صدّر <b>WebM شفاف</b> وهو الأساسي للأليرتات.'
+      : 'هالمحرك ما بيدعم تسجيل WebM.');
+    return;
+  }
+  exporting = true; exportCancel = false;
+  els.cancelExport.style.display = 'inline-block';
+  els.progressWrap.style.display = 'block';
+  els.progressFill.style.width = '0%';
+  ['exportWebm','exportPng','exportMp4'].forEach(id => els[id].disabled = true);
+
+  const { w, h } = workSize(true);
+  [els.outCanvas, srcCanvas, cutCanvas, maskCanvas].forEach(c => { c.width = w; c.height = h; });
+
+  const isVideo = source.kind === 'video';
+  const duration = source.duration || 6;
+  let start = Math.max(0, parseFloat(els.trimStart.value) || 0);
+  let end = parseFloat(els.trimEnd.value) || duration;
+  if(end <= start) end = duration;
+  end = Math.min(end, duration);
+  const speed = Math.max(0.1, els.speed.value/100);
+  const clipLen = Math.max(0.2, (end - start) / speed);
+  const boomerang = els.boomerang.checked && source.kind !== 'image';
+  const totalLen = boomerang ? clipLen * 2 : clipLen;
+
+  // الصوت (رسم بياني واحد لكل فيديو، لأن المتصفح ما بيسمح بإنشائه مرتين)
+  let audioStream = null, audioCtx = null, gainNode = null;
+  if(isVideo && els.keepAudio.checked){
+    try{
+      if(!window.__alertEditorAudio || window.__alertEditorAudio.el !== source.el){
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const srcNode = ctx.createMediaElementSource(source.el);
+        const gain = ctx.createGain();
+        const dest = ctx.createMediaStreamDestination();
+        srcNode.connect(gain);
+        gain.connect(dest);
+        gain.connect(ctx.destination);
+        window.__alertEditorAudio = { el: source.el, ctx, gain, dest };
+      }
+      const graph = window.__alertEditorAudio;
+      audioCtx = graph.ctx; gainNode = graph.gain; audioStream = graph.dest.stream;
+      if(audioCtx.state === 'suspended') await audioCtx.resume();
+      const vol = els.vol.value/100;
+      const now = audioCtx.currentTime;
+      gainNode.gain.cancelScheduledValues(now);
+      const fi = Math.max(0, parseFloat(els.fadeIn.value)||0);
+      const fo = Math.max(0, parseFloat(els.fadeOut.value)||0);
+      gainNode.gain.setValueAtTime(fi>0 ? 0 : vol, now);
+      if(fi>0) gainNode.gain.linearRampToValueAtTime(vol, now+fi);
+      if(boomerang){
+        gainNode.gain.setValueAtTime(vol, now+clipLen);
+        gainNode.gain.linearRampToValueAtTime(0, now+clipLen+0.15);
+      } else if(fo>0){
+        gainNode.gain.setValueAtTime(vol, now+Math.max(fi, clipLen-fo));
+        gainNode.gain.linearRampToValueAtTime(0, now+clipLen);
+      }
+    }catch(e){ audioStream = null; }
+  }
+
+  const canvasStream = els.outCanvas.captureStream(30);
+  const tracks = [...canvasStream.getVideoTracks()];
+  if(audioStream) tracks.push(...audioStream.getAudioTracks());
+  const stream = new MediaStream(tracks);
+  const chunks = [];
+  mediaRecorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 12_000_000 });
+  mediaRecorder.ondataavailable = e => { if(e.data.size) chunks.push(e.data); };
+
+  const done = new Promise(resolve => mediaRecorder.onstop = resolve);
+
+  if(isVideo){
+    source.el.pause();
+    source.el.currentTime = start;
+    await new Promise(r => { source.el.onseeked = r; setTimeout(r, 600); });
+  }
+  if(source.kind === 'example') exampleStart = performance.now() - start*1000;
+
+  mediaRecorder.start(250);
+  if(isVideo){ source.el.playbackRate = speed; source.el.play().catch(()=>{}); }
+  setStatus('عم صدّر ' + (kind==='mp4' ? 'MP4 (بدون شفافية)' : '<b>WebM شفاف</b>') + '… التصدير بوقت حقيقي، لا تسكّر البرنامج.');
+
+  const t0 = performance.now();
+  let transparency = 0;
+  await new Promise(resolve => {
+    const step = () => {
+      const elapsed = (performance.now()-t0)/1000;
+      if(boomerang && elapsed > clipLen){
+        const back = Math.max(start, end - (elapsed-clipLen)*speed);
+        if(isVideo){ source.el.pause(); source.el.currentTime = back; }
+        if(source.kind === 'example') exampleStart = performance.now() - back*1000;
+      }
+      transparency = renderFrame(outCtx, w, h, { forExport: true });
+      els.progressFill.style.width = Math.min(100, elapsed/totalLen*100) + '%';
+      if(opts.onProgress) opts.onProgress(Math.min(1, elapsed/totalLen));
+      if(exportCancel || elapsed >= totalLen) return resolve();
+      requestAnimationFrame(step);
+    };
+    step();
+  });
+
+  if(isVideo) source.el.pause();
+  mediaRecorder.stop();
+  await done;
+  if(gainNode){ // إعادة مستوى الصوت للمعاينة بعد التصدير
+    gainNode.gain.cancelScheduledValues(audioCtx.currentTime);
+    gainNode.gain.setValueAtTime(els.vol.value/100, audioCtx.currentTime);
+  }
+
+  exporting = false;
+  els.cancelExport.style.display = 'none';
+  els.progressWrap.style.display = 'none';
+  ['exportWebm','exportPng','exportMp4'].forEach(id => els[id].disabled = false);
+  resizeCanvases();
+  startLoop();
+
+  if(exportCancel){ setStatus('أُلغي التصدير.'); return null; }
+  const blob = new Blob(chunks, { type: mime.split(';')[0] });
+  if(opts.returnBlob) return { blob, transparency, hasAudio: !!audioStream };
+  const ext = kind === 'mp4' ? 'mp4' : 'webm';
+  const saved = await saveBlob(blob, baseName() + (kind==='mp4' ? '' : '-transparent') + '.' + ext);
+  if(saved){
+    setStatus('خلص التصدير ✓ الحجم ' + (blob.size/1024/1024).toFixed(2) + ' MB' +
+      (kind==='mp4' ? ' — MP4 بدون شفافية.' :
+       ' — الشفافية بآخر إطار: <b>' + transparency.toFixed(0) + '%</b> من المساحة، والصوت ' +
+       (audioStream ? 'موجود' : 'غير موجود (مكتوم أو غير متاح)') + '.'));
+  }
+}
+els.exportWebm.onclick = () => exportVideo('webm');
+els.exportMp4.onclick = () => exportVideo('mp4');
+
+
+/* ---------- Presets ---------- */
+const BUILTIN_PRESETS = [
+  { name:'شاشة خضراء نظيفة', settings:{ mode:'chroma', keyColor:'#00b140', tol:38, soft:35, despill:70,
+    choke:0, clean:20, alphaBlur:0, bgSel:'transparent', brightness:0, contrast:0, temp:0, wrap:0 } },
+  { name:'تصميم على أسود', settings:{ mode:'chroma', keyColor:'#000000', tol:22, soft:45, despill:0,
+    choke:0, clean:25, alphaBlur:0, bgSel:'transparent', brightness:5, contrast:5, temp:0, wrap:0 } },
+  { name:'تصميم على أبيض', settings:{ mode:'chroma', keyColor:'#ffffff', tol:30, soft:40, despill:0,
+    choke:0, clean:25, alphaBlur:0, bgSel:'transparent', brightness:0, contrast:5, temp:0, wrap:0 } }
+];
+function userPresets(){
+  try{ return JSON.parse(localStorage.getItem('alert-editor-presets') || '[]'); }catch(e){ return []; }
+}
+function storeUserPresets(list){
+  try{ localStorage.setItem('alert-editor-presets', JSON.stringify(list)); }catch(e){}
+}
+function refreshPresetSelect(){
+  els.presetSel.innerHTML = '';
+  BUILTIN_PRESETS.forEach((pr,i) => {
+    const o = document.createElement('option');
+    o.value = 'builtin:'+i; o.textContent = '⭐ ' + pr.name;
+    els.presetSel.appendChild(o);
+  });
+  userPresets().forEach((pr,i) => {
+    const o = document.createElement('option');
+    o.value = 'user:'+i; o.textContent = pr.name;
+    els.presetSel.appendChild(o);
+  });
+}
+function selectedPreset(){
+  const [kind, idx] = els.presetSel.value.split(':');
+  return kind === 'builtin' ? BUILTIN_PRESETS[+idx] : userPresets()[+idx];
+}
+els.presetApply.onclick = () => {
+  const pr = selectedPreset();
+  if(!pr) return;
+  applySettings(pr.settings);
+  setStatus('طبّقت Preset <b>' + pr.name + '</b>.');
+};
+els.presetSave.onclick = () => {
+  const name = els.presetName.value.trim() || ('Preset ' + (userPresets().length+1));
+  const list = userPresets();
+  list.push({ name, settings: collectSettings() });
+  storeUserPresets(list);
+  refreshPresetSelect();
+  els.presetSel.value = 'user:' + (list.length-1);
+  els.presetName.value = '';
+  setStatus('حفظت Preset <b>' + name + '</b> على جهازك.');
+};
+els.presetDelete.onclick = () => {
+  const [kind, idx] = els.presetSel.value.split(':');
+  if(kind === 'builtin'){ setStatus('الـ Presets الجاهزة ⭐ ما بتنحذف، احفظ نسختك باسمك وعدّلها.'); return; }
+  const list = userPresets();
+  const removed = list.splice(+idx, 1)[0];
+  storeUserPresets(list);
+  refreshPresetSelect();
+  setStatus('حذفت Preset <b>' + (removed ? removed.name : '') + '</b>.');
+};
+els.presetExport.onclick = async () => {
+  const pr = selectedPreset();
+  if(!pr) return;
+  const blob = new Blob([serializePreset(pr.name, pr.settings)], { type:'application/json' });
+  await saveBlob(blob, pr.name.replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-') + '-preset.json');
+};
+els.presetImportBtn.onclick = () => els.presetImport.click();
+els.presetImport.onchange = async () => {
+  const f = els.presetImport.files[0];
+  els.presetImport.value = '';
+  if(!f) return;
+  try{
+    const pr = parsePreset(await f.text());
+    const list = userPresets();
+    list.push(pr);
+    storeUserPresets(list);
+    refreshPresetSelect();
+    els.presetSel.value = 'user:' + (list.length-1);
+    applySettings(pr.settings);
+    setStatus('استوردت وطبّقت Preset <b>' + pr.name + '</b>.');
+  }catch(e){
+    setStatus('ملف الـ Preset غير صالح، ما انطبق شي.');
+  }
+};
+
+/* ---------- معالجة دفعات Batch ---------- */
+let batchQueue = [];
+let batchRunning = false;
+let batchCancel = false;
+function renderBatchList(){
+  if(!batchQueue.length){ els.batchList.textContent = 'ما في ملفات بالدفعة بعد.'; return; }
+  els.batchList.innerHTML = batchQueue.map((item,i) =>
+    '<div><span>' + (i+1) + '. ' + item.file.name + '</span><b>' + item.status + '</b></div>').join('');
+}
+els.batchPickBtn.onclick = () => els.batchInput.click();
+els.batchInput.onchange = () => {
+  batchQueue = [...els.batchInput.files].map(file => ({ file, status:'بالانتظار' }));
+  els.batchInput.value = '';
+  els.batchStart.disabled = !batchQueue.length;
+  renderBatchList();
+  if(batchQueue.length)
+    setStatus('بالدفعة <b>' + batchQueue.length + '</b> ملف. اضبط إعداداتك على ملف تجريبي أولاً، وبعدين اكبس «بدء المعالجة».');
+};
+els.batchCancel.onclick = () => { batchCancel = true; exportCancel = true; };
+async function exportImageBlob(){
+  const { w, h } = workSize(true);
+  [srcCanvas, cutCanvas, maskCanvas, els.outCanvas].forEach(c => { c.width = w; c.height = h; });
+  renderFrame(outCtx, w, h, { forExport: true });
+  const blob = await new Promise(r => els.outCanvas.toBlob(r, 'image/png'));
+  resizeCanvases();
+  return blob;
+}
+els.batchStart.onclick = async () => {
+  if(batchRunning || !batchQueue.length) return;
+  let folder = null;
+  if(window.alertEditor && window.alertEditor.isElectron && window.alertEditor.pickFolder){
+    const r = await window.alertEditor.pickFolder();
+    if(r.canceled){ setStatus('أُلغيت الدفعة: ما اخترت مجلد حفظ.'); return; }
+    folder = r.folder;
+  }
+  batchRunning = true; batchCancel = false;
+  els.batchStart.disabled = true;
+  els.batchCancel.style.display = 'inline-block';
+  let doneCount = 0;
+  for(const item of batchQueue){
+    if(batchCancel){ item.status = 'أُلغي'; renderBatchList(); continue; }
+    item.status = 'عم يشتغل…'; renderBatchList();
+    const src = await loadFile(item.file);
+    if(!src){ item.status = 'فشل القراءة'; renderBatchList(); continue; }
+    let blob = null, outName = '';
+    if(src.kind === 'image'){
+      blob = await exportImageBlob();
+      outName = baseName() + '-transparent.png';
+    } else {
+      const res = await exportVideo('webm', { returnBlob: true,
+        onProgress: p => { item.status = 'عم يصدّر ' + Math.round(p*100) + '%'; renderBatchList(); } });
+      if(res){ blob = res.blob; outName = baseName() + '-transparent.webm'; }
+    }
+    if(batchCancel || !blob){ item.status = batchCancel ? 'أُلغي' : 'فشل التصدير'; renderBatchList(); continue; }
+    if(folder){
+      const buf = await blob.arrayBuffer();
+      const r = await window.alertEditor.saveToFolder(folder, outName, buf);
+      item.status = r.saved ? '✓ انحفظ' : 'فشل الحفظ';
+    } else {
+      await saveBlob(blob, outName);
+      item.status = '✓ نزل';
+    }
+    if(item.status.startsWith('✓')) doneCount++;
+    renderBatchList();
+  }
+  batchRunning = false;
+  els.batchStart.disabled = false;
+  els.batchCancel.style.display = 'none';
+  setStatus(batchCancel ? 'أُلغيت الدفعة.' :
+    'خلصت الدفعة ✓ <b>' + doneCount + '</b> من ' + batchQueue.length + ' ملف' +
+    (folder ? ' انحفظت بالمجلد اللي اخترته.' : ' نزلت ملفاً ملفاً (بالمتصفح ما في حفظ لمجلد).'));
+};
+
+/* ---------- اختصارات لوحة المفاتيح ---------- */
+document.addEventListener('keydown', e => {
+  const tag = (e.target && e.target.tagName) || '';
+  const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+  if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o'){
+    e.preventDefault(); els.pickBtn.click(); return;
+  }
+  if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'e'){
+    e.preventDefault(); if(!els.exportWebm.disabled) exportVideo('webm'); return;
+  }
+  if(typing) return;
+  if(e.code === 'Space'){
+    e.preventDefault(); els.playBtn.click();
+  } else if(e.key.toLowerCase() === 'b'){
+    setBrushMode(brushMode === 'erase' ? 'off' : 'erase');
+  }
+});
+
+/* ---------- بداية ---------- */
+loadSettings();
+refreshPresetSelect();
+syncOutputs();
+syncKeyChips();
+els.bgSel.dispatchEvent(new Event('change'));
+if(window.alertEditor && window.alertEditor.isElectron)
+  setStatus('جاهز يا أورهان. اختر فيديو أو صورة، أو جرّب المثال الأخضر.');
+</script>
+</body>
+</html>
