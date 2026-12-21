@@ -1,0 +1,58 @@
+{
+  "author": "ORHAN GAMING",
+  "build": {
+    "appId": "com.orhangaming.alerteditor",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**/*",
+      "package.json"
+    ],
+    "nsis": {
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "oneClick": false,
+      "shortcutName": "محرر الأليرتات"
+    },
+    "portable": {
+      "artifactName": "orhan-alert-editor-portable-${version}.exe"
+    },
+    "productName": "orhan-alert-editor",
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        {
+          "arch": [
+            "x64"
+          ],
+          "target": "nsis"
+        },
+        {
+          "arch": [
+            "x64"
+          ],
+          "target": "portable"
+        }
+      ]
+    }
+  },
+  "description": "محرر الأليرتات Pro - مزيل الخلفية: كروما احترافي وذكاء اصطناعي وماسكات ودفعات وتصدير WebM شفاف",
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^24.13.3"
+  },
+  "license": "MIT",
+  "main": "main.js",
+  "name": "orhan-alert-editor",
+  "scripts": {
+    "dist": "electron-builder --win nsis portable",
+    "dist:nsis": "electron-builder --win nsis",
+    "dist:portable": "electron-builder --win portable",
+    "start": "electron ."
+  },
+  "version": "2.0.0"
+}
