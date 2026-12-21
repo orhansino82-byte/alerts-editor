@@ -43,7 +43,8 @@
   "description": "محرر الأليرتات Pro - مزيل الخلفية: كروما احترافي وذكاء اصطناعي وماسكات ودفعات وتصدير WebM شفاف",
   "devDependencies": {
     "electron": "^33.2.1",
-    "electron-builder": "^24.13.3"
+    "electron-builder": "^24.13.3",
+    "mediabunny": "1.66.8"
   },
   "license": "MIT",
   "main": "main.js",
@@ -54,5 +55,5 @@
     "dist:portable": "electron-builder --win portable",
     "start": "electron ."
   },
-  "version": "2.0.0"
+  "version": "2.1.0"
 }

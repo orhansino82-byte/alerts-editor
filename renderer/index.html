@@ -155,7 +155,7 @@ canvas#outCanvas.brushing{cursor:crosshair;touch-action:none}
     <h3>٢) الإطار والخلفية البديلة</h3>
     <div class="ctrl"><label>أبعاد التصدير</label>
       <select id="sizeSel">
-        <option value="orig">الأصلي</option>
+        <option value="orig" selected>الأصلي — نفس دقة الفيديو بالضبط</option>
         <option value="1080x1920">عامودي للايف 9:16 ‏(1080×1920)</option>
         <option value="1080x1080">مربع 1:1 ‏(1080×1080)</option>
         <option value="1920x1080">أفقي 16:9 ‏(1920×1080)</option>
@@ -307,7 +307,8 @@ canvas#outCanvas.brushing{cursor:crosshair;touch-action:none}
     <div id="exportBar">
       <h3>١٠) التصدير</h3>
       <div class="note" style="margin-bottom:10px"><b>WebM شفاف</b> هو الأساسي للأليرتات (شفافية فعلية + صوت).
-      MP4 ما بيحمل شفافية أبداً، بيطلع بخلفية. التصدير بياخذ وقت المقطع نفسه تقريباً لأنه تسجيل بوقت حقيقي.</div>
+      MP4 ما بيحمل شفافية أبداً، بيطلع بخلفية. التصدير الجديد إطار بإطار: بيحافظ على دقة المصدر وفريماته الأصلية وصوته، وممكن ياخذ أطول من مدة المقطع حسب قوة الجهاز.</div>
+      <div class="note" id="sourceInfo" style="margin-bottom:10px">ما في ملف محمّل بعد.</div>
       <div class="row">
         <button class="btn" id="exportWebm" disabled>تصدير WebM شفاف</button>
         <button class="btn ghost" id="exportPng" disabled>PNG شفاف</button>
@@ -334,7 +335,7 @@ const els = {};
  'modeChroma','modeAI','chromaPanel','aiPanel','keyColor','pickerBtn','tol','soft','despill','choke','clean','alphaBlur',
  'aiLoadBtn','aiThresh','aiSoft','aiShrink','aiSmooth','sizeSel','scale','offX','offY','bgSel','bgColor','bgColorRow','bgImageRow','bgImageBtn','bgImageInput','compare',
  'trimStart','trimEnd','keepAudio','vol','fadeIn','fadeOut','glow','shadow','outline','outlineColor','hue','sat','extraKeyOn','extraKey','extraTol',
- 'exportWebm','exportPng','exportMp4','cancelExport','progressWrap','progressFill','newFileBtn','resetBtn','pickBtn','fileInput',
+ 'exportWebm','exportPng','exportMp4','cancelExport','progressWrap','progressFill','newFileBtn','resetBtn','pickBtn','fileInput','sourceInfo',
  'autoKeyBtn','viewMode','viewColor','viewColorRow','gbR','gbL','gbT','gbB','gbSoft','brushSize','brushUndo','brushClear',
  'brightness','contrast','temp','wrap','wrapWidth','wrapColor','flipH','flipV','boomerang','rotate','speed',
  'alertText','textSize','textPos','textFont','textColor','textStroke',
@@ -363,11 +364,58 @@ let rafId = null;
 let exampleStart = performance.now();
 let exporting = false;
 let exportCancel = false;
-let mediaRecorder = null;
+let mediaRecorder = null; // لم يعد مستعملاً للتصدير الأساسي (كان يسقط فريمات)
+let mediabunnyPromise = null;
 
 function setStatus(html){ els.status.innerHTML = html; }
 function fmtTime(s){ if(!isFinite(s)||s<0)s=0; const m=Math.floor(s/60), ss=Math.floor(s%60); return m+':'+String(ss).padStart(2,'0'); }
 function hexToRgb(hex){ const n=parseInt(hex.slice(1),16); return [n>>16&255, n>>8&255, n&255]; }
+function fmtFps(fps){
+  if(!fps || !isFinite(fps)) return 'غير معروف بعد';
+  const common = [[24000/1001,'23.976'],[24,'24'],[25,'25'],[30000/1001,'29.97'],[30,'30'],[50,'50'],[60000/1001,'59.94'],[60,'60'],[120,'120']];
+  for(const [v,label] of common) if(Math.abs(fps-v) < 0.01) return label + ' FPS';
+  return (Math.round(fps*1000)/1000).toString().replace(/\.0+$/,'') + ' FPS';
+}
+function updateSourceInfo(extra){
+  if(!els.sourceInfo) return;
+  if(!source){ els.sourceInfo.textContent = 'ما في ملف محمّل بعد.'; return; }
+  const fpsPart = source.kind === 'video' || source.kind === 'example'
+    ? ' · ' + fmtFps(source.fps) : '';
+  const audioPart = source.kind === 'video'
+    ? (source.hasAudio === true ? ' · فيه صوت' : source.hasAudio === false ? ' · بدون صوت بالمصدر' : ' · عم أفحص الصوت…')
+    : '';
+  els.sourceInfo.innerHTML = '<b>المصدر:</b> ' + source.w + '×' + source.h + fpsPart + audioPart +
+    (extra ? ' · ' + extra : '') +
+    '<br><b>التصدير على «الأصلي»:</b> نفس الدقة ونفس الفريمات، والصوت بينحفظ إذا «إبقاء صوت الفيديو» مفعّلة.';
+}
+async function loadMediabunny(){
+  if(!mediabunnyPromise){
+    globalThis[Symbol.for('mediabunny:workerUrl')] = new URL('./vendor/mediabunny.worker.js', location.href);
+    mediabunnyPromise = import('./vendor/mediabunny.min.mjs');
+  }
+  return mediabunnyPromise;
+}
+async function probeVideoFile(file){
+  const MB = await loadMediabunny();
+  const input = new MB.Input({ source: new MB.BlobSource(file), formats: MB.ALL_FORMATS });
+  try{
+    const videoTrack = await input.getPrimaryVideoTrack();
+    if(!videoTrack) throw new Error('ما لقيت مسار فيديو بالملف');
+    const audioTrack = await input.getPrimaryAudioTrack();
+    let fps = null;
+    try{
+      const metrics = await videoTrack.computeFrameRateMetrics({ targetPacketCount: Infinity });
+      fps = metrics.underlyingFrameRate || metrics.bestGuessFrameRate || metrics.medianFrameRate || null;
+    }catch(e){ /* التصدير نفسه بيستعمل توقيت كل إطار حتى لو تعذّر تقدير الرقم */ }
+    return {
+      fps,
+      hasAudio: !!audioTrack,
+      displayWidth: await videoTrack.getDisplayWidth(),
+      displayHeight: await videoTrack.getDisplayHeight(),
+      duration: await input.computeDuration()
+    };
+  } finally { input.dispose(); }
+}
 
 
 /*PURE-START*/
@@ -483,8 +531,23 @@ function setSource(src){
   els.trimStart.value = 0;
   els.trimEnd.value = src.duration ? src.duration.toFixed(1) : 0;
   showStage();
+  updateSourceInfo();
   setStatus('تم تحميل <b>' + src.name + '</b> (' + src.w + '×' + src.h + ')' +
     (src.duration ? ' — المدة ' + fmtTime(src.duration) : '') + '. حرّك المنزلقات وشوف النتيجة فوراً.');
+  if(src.kind === 'video' && src.file){
+    probeVideoFile(src.file).then(info => {
+      if(source !== src) return;
+      src.fps = info.fps; src.hasAudio = info.hasAudio;
+      if(info.displayWidth) src.w = info.displayWidth;
+      if(info.displayHeight) src.h = info.displayHeight;
+      updateSourceInfo();
+      setStatus('تم تحميل <b>' + src.name + '</b> — ' + src.w + '×' + src.h + ' · ' + fmtFps(src.fps) +
+        (src.hasAudio ? ' · فيه صوت وبيضل بالتصدير' : ' · المصدر نفسه بدون صوت') + '.');
+    }).catch(() => {
+      if(source !== src) return;
+      src.hasAudio = null; updateSourceInfo('تعذّر فحص الفريمات/الصوت قبل التصدير');
+    });
+  }
 }
 function loadFile(file){
   return new Promise(resolve => {
@@ -494,7 +557,7 @@ function loadFile(file){
       const v = document.createElement('video');
       v.src = url; v.loop = true; v.playsInline = true; v.crossOrigin = 'anonymous';
       v.onloadedmetadata = () => {
-        const src = { kind:'video', el:v, w:v.videoWidth, h:v.videoHeight, duration:v.duration, name:file.name };
+        const src = { kind:'video', el:v, file, w:v.videoWidth, h:v.videoHeight, duration:v.duration, name:file.name, fps:null, hasAudio:null };
         setSource(src);
         v.volume = Math.min(1, els.vol.value/100);
         v.play().catch(()=>{});
@@ -505,7 +568,7 @@ function loadFile(file){
     } else if(file.type.startsWith('image/')){
       const img = new Image();
       img.onload = () => {
-        const src = { kind:'image', el:img, w:img.naturalWidth, h:img.naturalHeight, duration:0, name:file.name };
+        const src = { kind:'image', el:img, file, w:img.naturalWidth, h:img.naturalHeight, duration:0, name:file.name };
         setSource(src); resolve(src);
       };
       img.onerror = () => { setStatus('ما قدرت أقرأ هالصورة.'); resolve(null); };
@@ -546,9 +609,9 @@ els.bgImageInput.onchange = () => {
 const exampleCanvas = document.createElement('canvas');
 exampleCanvas.width = 960; exampleCanvas.height = 540;
 let exampleBg = '#00b140';
-function drawExample(){
+function drawExample(atTime){
   const c = exampleCanvas.getContext('2d');
-  const t = (performance.now() - exampleStart) / 1000;
+  const t = atTime !== undefined ? atTime : (performance.now() - exampleStart) / 1000;
   c.fillStyle = exampleBg; c.fillRect(0,0,960,540);
   const bob = Math.sin(t*2) * 16;
   const cx = 480, cy = 270 + bob;
@@ -577,7 +640,7 @@ document.querySelectorAll('[data-example]').forEach(btn => {
     els.keyColor.value = exampleBg;
     syncKeyChips();
     exampleStart = performance.now();
-    setSource({ kind:'example', el:exampleCanvas, w:960, h:540, duration:6, name:'مثال التاج الذهبي' });
+    setSource({ kind:'example', el:exampleCanvas, w:960, h:540, duration:6, name:'مثال التاج الذهبي', fps:60, hasAudio:false });
   };
 });
 
@@ -587,8 +650,12 @@ function workSize(forExport){
   let w, h;
   if(els.sizeSel.value === 'orig'){ w = source.w; h = source.h; }
   else { [w,h] = els.sizeSel.value.split('x').map(Number); }
-  const maxDim = forExport ? 1920 : 960;
-  const k = Math.min(1, maxDim / Math.max(w,h));
+  if(forExport){
+    // التصدير: الدقة المطلوبة بالضبط، بدون سقف 1920 وبدون تقريب لزوجي.
+    return { w: Math.max(1, Math.round(w)), h: Math.max(1, Math.round(h)) };
+  }
+  // المعاينة فقط أخف حتى تضل سريعة؛ هاد ما بيأثر على ملف التصدير.
+  const k = Math.min(1, 960 / Math.max(w,h));
   return { w: Math.max(2, Math.round(w*k/2)*2), h: Math.max(2, Math.round(h*k/2)*2) };
 }
 function resizeCanvases(){
@@ -598,10 +665,11 @@ function resizeCanvases(){
 els.sizeSel.onchange = () => { resizeCanvases(); saveSettings(); };
 
 /* رسم المصدر داخل الإطار مع التحجيم والإزاحة */
-function drawSource(ctx, w, h){
+function drawSource(ctx, w, h, opts){
+  opts = opts || {};
   ctx.clearRect(0,0,w,h);
   if(!source) return;
-  if(source.kind === 'example') drawExample();
+  if(source.kind === 'example') drawExample(opts.exampleTime);
   const scale = els.scale.value/100;
   const fit = Math.min(w/source.w, h/source.h) * scale;
   const dw = source.w*fit, dh = source.h*fit;
@@ -612,7 +680,12 @@ function drawSource(ctx, w, h){
   ctx.translate(dx+dw/2, dy+dh/2);
   ctx.rotate((+els.rotate.value) * Math.PI/180);
   ctx.scale(els.flipH.checked ? -1 : 1, els.flipV.checked ? -1 : 1);
-  ctx.drawImage(source.el, -dw/2, -dh/2, dw, dh);
+  const frameImage = opts.frameImage || source.el;
+  if(frameImage && typeof frameImage.draw === 'function' && frameImage.displayWidth !== undefined){
+    frameImage.draw(ctx, -dw/2, -dh/2, dw, dh); // VideoSample: بيحترم دوران/انعكاس المصدر
+  } else {
+    ctx.drawImage(frameImage, -dw/2, -dh/2, dw, dh);
+  }
   ctx.restore();
 }
 
@@ -815,13 +888,13 @@ els.viewMode.onchange = () => {
 /* ---------- تركيب الإطار النهائي ---------- */
 function renderFrame(targetCtx, w, h, opts){
   opts = opts || {};
-  drawSource(srcCtx, w, h);
+  drawSource(srcCtx, w, h, opts);
   let imgData;
   try{ imgData = srcCtx.getImageData(0,0,w,h); }
   catch(e){ return 0; }
   if(mode === 'ai' && aiReady){
     imgData = aiAlphaPass(imgData, w, h);
-    aiSendFrame();
+    if(!opts.aiMaskReady) aiSendFrame();
   } else {
     imgData = chromaKey(imgData, els.keyColor.value, +els.tol.value, +els.soft.value,
                         +els.despill.value, +els.choke.value, +els.clean.value);
@@ -1090,6 +1163,7 @@ CHECK_IDS.forEach(id => els[id].onchange = saveSettings);
 els.newFileBtn.onclick = () => {
   if(source && source.kind === 'video') source.el.pause();
   source = null;
+  updateSourceInfo();
   els.emptyState.style.display = 'block';
   els.previewBox.style.display = 'none';
   els.transport.style.display = 'none';
@@ -1132,154 +1206,382 @@ els.exportPng.onclick = () => {
   const t = renderFrame(outCtx, w, h, { forExport: true });
   els.outCanvas.toBlob(async blob => {
     if(blob) await saveBlob(blob, baseName() + '-transparent.png');
-    setStatus('تصدير PNG خلص. الشفافية بالإطار: <b>' + t.toFixed(0) + '%</b> من المساحة.');
+    setStatus('تصدير PNG خلص — <b>' + w + '×' + h + '</b>. الشفافية بالإطار: <b>' + t.toFixed(0) + '%</b> من المساحة.');
     resizeCanvases();
   }, 'image/png');
 };
 
-/* ---------- تصدير فيديو WebM / MP4 ---------- */
-function pickMime(kind){
-  const candidates = kind === 'mp4'
-    ? ['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4']
-    : ['video/webm;codecs=vp9,opus','video/webm;codecs=vp9','video/webm;codecs=vp8,opus','video/webm'];
-  return candidates.find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
-}
+/* ---------- تصدير فيديو WebM / MP4 إطاراً بإطار ---------- */
 els.cancelExport.onclick = () => { exportCancel = true; };
+
+function exportBitrate(w, h, fps){
+  const rate = fps && isFinite(fps) ? fps : 30;
+  // جودة أليرت عالية متناسبة مع الدقة والفريمات، مو رقم ثابت يخنق 1440p/60.
+  return Math.round(Math.min(120_000_000, Math.max(10_000_000, w * h * rate * 0.32)));
+}
+async function renderExportFrame(w, h, frameOpts){
+  if(mode === 'ai' && aiReady && aiSeg){
+    drawSource(srcCtx, w, h, frameOpts);
+    aiBusy = true;
+    try{ await aiSeg.send({ image: srcCanvas }); }
+    finally{ aiBusy = false; }
+    return renderFrame(outCtx, w, h, { ...frameOpts, forExport: true, aiMaskReady: true });
+  }
+  return renderFrame(outCtx, w, h, { ...frameOpts, forExport: true });
+}
+function audioGainAt(outputTime, clipLen, boomerang){
+  let gain = Math.max(0, els.vol.value / 100);
+  const fi = Math.max(0, parseFloat(els.fadeIn.value) || 0);
+  const fo = Math.max(0, parseFloat(els.fadeOut.value) || 0);
+  if(fi > 0 && outputTime < fi) gain *= Math.max(0, outputTime / fi);
+  if(boomerang){
+    if(outputTime >= clipLen) gain = 0;
+    else if(outputTime > clipLen - 0.15) gain *= Math.max(0, (clipLen - outputTime) / 0.15);
+  } else if(fo > 0 && outputTime > clipLen - fo){
+    gain *= Math.max(0, (clipLen - outputTime) / fo);
+  }
+  return gain;
+}
+function makeAudioSample(MB, channels, sampleRate, timestamp){
+  const frames = channels[0].length;
+  const data = new Float32Array(frames * channels.length);
+  channels.forEach((ch, i) => data.set(ch, i * frames));
+  return new MB.AudioSample({
+    data, format: 'f32-planar', numberOfChannels: channels.length, sampleRate, timestamp
+  });
+}
 
 async function exportVideo(kind, opts){
   opts = opts || {};
-  if(!source || exporting) return;
-  const mime = pickMime(kind);
-  if(!mime){
-    setStatus(kind === 'mp4'
-      ? 'هالمحرك ما بيدعم تصدير MP4. صدّر <b>WebM شفاف</b> وهو الأساسي للأليرتات.'
-      : 'هالمحرك ما بيدعم تسجيل WebM.');
-    return;
+  if(!source || exporting) return null;
+  if(source.kind === 'image'){
+    setStatus('الصورة بتتصدّر <b>PNG شفاف</b>. لتصدير WebM اختر فيديو.');
+    return null;
   }
   exporting = true; exportCancel = false;
   els.cancelExport.style.display = 'inline-block';
   els.progressWrap.style.display = 'block';
   els.progressFill.style.width = '0%';
   ['exportWebm','exportPng','exportMp4'].forEach(id => els[id].disabled = true);
+  if(source.kind === 'video') source.el.pause();
 
-  const { w, h } = workSize(true);
-  [els.outCanvas, srcCanvas, cutCanvas, maskCanvas].forEach(c => { c.width = w; c.height = h; });
+  let input = null, output = null;
+  let frameCount = 0, audioFrameCount = 0, audioSampleCount = 0;
+  let transparency = 0, sourceFps = source.fps || null, hasSourceAudio = false;
+  let adjustedSizeNote = '';
+  const requestedSize = workSize(true);
+  let { w, h } = requestedSize;
 
-  const isVideo = source.kind === 'video';
-  const duration = source.duration || 6;
-  let start = Math.max(0, parseFloat(els.trimStart.value) || 0);
-  let end = parseFloat(els.trimEnd.value) || duration;
-  if(end <= start) end = duration;
-  end = Math.min(end, duration);
-  const speed = Math.max(0.1, els.speed.value/100);
-  const clipLen = Math.max(0.2, (end - start) / speed);
-  const boomerang = els.boomerang.checked && source.kind !== 'image';
-  const totalLen = boomerang ? clipLen * 2 : clipLen;
+  try{
+    const MB = await loadMediabunny();
+    if(typeof VideoEncoder === 'undefined' || typeof VideoDecoder === 'undefined')
+      throw new Error('محرك البرنامج ما بيدعم ترميز الفيديو إطاراً بإطار (WebCodecs). ما رح صدّر بنسخة أضعف أو بدون صوت.');
 
-  // الصوت (رسم بياني واحد لكل فيديو، لأن المتصفح ما بيسمح بإنشائه مرتين)
-  let audioStream = null, audioCtx = null, gainNode = null;
-  if(isVideo && els.keepAudio.checked){
-    try{
-      if(!window.__alertEditorAudio || window.__alertEditorAudio.el !== source.el){
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
-        const srcNode = ctx.createMediaElementSource(source.el);
-        const gain = ctx.createGain();
-        const dest = ctx.createMediaStreamDestination();
-        srcNode.connect(gain);
-        gain.connect(dest);
-        gain.connect(ctx.destination);
-        window.__alertEditorAudio = { el: source.el, ctx, gain, dest };
+    const duration = source.duration || 6;
+    let start = Math.max(0, parseFloat(els.trimStart.value) || 0);
+    let end = parseFloat(els.trimEnd.value) || duration;
+    if(end <= start) end = duration;
+    end = Math.min(end, duration);
+    const speed = Math.max(0.1, els.speed.value / 100);
+    const clipLen = Math.max(0.01, (end - start) / speed);
+    const boomerang = els.boomerang.checked;
+    const totalLen = boomerang ? clipLen * 2 : clipLen;
+
+    let videoTrack = null, audioTrack = null;
+    if(source.kind === 'video'){
+      if(!source.file) throw new Error('ملف الفيديو الأصلي غير متاح للتصدير الدقيق. افتح الملف من جديد وجرّب.');
+      input = new MB.Input({ source: new MB.BlobSource(source.file), formats: MB.ALL_FORMATS });
+      videoTrack = await input.getPrimaryVideoTrack();
+      if(!videoTrack) throw new Error('ما لقيت مسار فيديو داخل الملف، فوقف التصدير.');
+      audioTrack = await input.getPrimaryAudioTrack();
+      hasSourceAudio = !!audioTrack;
+      source.hasAudio = hasSourceAudio;
+      if(!(await videoTrack.canDecode()))
+        throw new Error('ترميز هالفيديو غير مدعوم لفكّه إطاراً بإطار داخل البرنامج. حوّله MP4 أو WebM وجرّب، وما رح صدّر نسخة ناقصة.');
+      try{
+        const metrics = await videoTrack.computeFrameRateMetrics({ targetPacketCount: Infinity });
+        sourceFps = metrics.underlyingFrameRate || metrics.bestGuessFrameRate || metrics.medianFrameRate || sourceFps;
+      }catch(e){ /* توقيت الإطارات نفسه بينحفظ حتى لو ما انعرف رقم FPS */ }
+      source.fps = sourceFps;
+      updateSourceInfo();
+    } else {
+      sourceFps = 60;
+    }
+
+    const wantAudio = source.kind === 'video' && els.keepAudio.checked && hasSourceAudio;
+    if(source.kind === 'video' && els.keepAudio.checked && hasSourceAudio){
+      if(!(await audioTrack.canDecode()))
+        throw new Error('الفيديو فيه صوت، بس ترميز الصوت غير مدعوم داخل البرنامج. وقفت التصدير حتى ما يطلع الملف صامتاً.');
+    }
+
+    const codec = kind === 'mp4' ? 'avc' : 'vp9';
+    let audioCodec = kind === 'mp4' ? 'aac' : 'opus';
+    const bitrate = exportBitrate(w, h, sourceFps ? sourceFps * speed : null);
+    let canEncode = await MB.canEncodeVideo(codec, {
+      width: w, height: h, quality: new MB.Quality({ bitrate, bitrateMode: 'variable' }),
+      frameRate: sourceFps ? sourceFps * speed : undefined,
+      alpha: kind === 'webm' ? 'keep' : 'discard'
+    });
+    if(!canEncode && (w % 2 || h % 2)){
+      // بعض مرمّزات MP4/WebCodecs ترفض الأبعاد الفردية. منقرّب بكسل واحد فقط ومنعلنها، ما مننزّل الدقة بصمت.
+      const nw = w % 2 ? w + 1 : w, nh = h % 2 ? h + 1 : h;
+      if(await MB.canEncodeVideo(codec, { width: nw, height: nh,
+        quality: new MB.Quality({ bitrate, bitrateMode: 'variable' }),
+        alpha: kind === 'webm' ? 'keep' : 'discard' })){
+        adjustedSizeNote = 'الدقة الأصلية فردية (' + w + '×' + h + ') والمرمّز رفضها، فصارت ' + nw + '×' + nh + ' بزيادة بكسل واحد فقط.';
+        w = nw; h = nh; canEncode = true;
       }
-      const graph = window.__alertEditorAudio;
-      audioCtx = graph.ctx; gainNode = graph.gain; audioStream = graph.dest.stream;
-      if(audioCtx.state === 'suspended') await audioCtx.resume();
-      const vol = els.vol.value/100;
-      const now = audioCtx.currentTime;
-      gainNode.gain.cancelScheduledValues(now);
-      const fi = Math.max(0, parseFloat(els.fadeIn.value)||0);
-      const fo = Math.max(0, parseFloat(els.fadeOut.value)||0);
-      gainNode.gain.setValueAtTime(fi>0 ? 0 : vol, now);
-      if(fi>0) gainNode.gain.linearRampToValueAtTime(vol, now+fi);
-      if(boomerang){
-        gainNode.gain.setValueAtTime(vol, now+clipLen);
-        gainNode.gain.linearRampToValueAtTime(0, now+clipLen+0.15);
-      } else if(fo>0){
-        gainNode.gain.setValueAtTime(vol, now+Math.max(fi, clipLen-fo));
-        gainNode.gain.linearRampToValueAtTime(0, now+clipLen);
+    }
+    if(!canEncode)
+      throw new Error('مرمّز ' + (kind === 'mp4' ? 'MP4' : 'VP9 WebM الشفاف') + ' غير متاح بهالدقة داخل البرنامج. وقفت التصدير حتى ما تنزل الجودة أو يروح الصوت بصمت.');
+    if(wantAudio){
+      const channels = await audioTrack.getNumberOfChannels();
+      const sampleRate = await audioTrack.getSampleRate();
+      const audioQuality = new MB.Quality({ bitrate: 192_000, bitrateMode: 'variable' });
+      if(!(await MB.canEncodeAudio(audioCodec, { numberOfChannels: channels, sampleRate, quality: audioQuality }))){
+        // Electron/Chromium أحياناً ما بيقدر يرمّز AAC. Opus داخل MP4 بيحفظ الصوت بدل إسقاطه.
+        if(kind === 'mp4' && await MB.canEncodeAudio('opus', { numberOfChannels: channels, sampleRate, quality: audioQuality })){
+          audioCodec = 'opus';
+        } else {
+          throw new Error('الفيديو فيه صوت، بس مرمّز الصوت غير متاح داخل البرنامج. وقفت التصدير حتى ما يطلع الملف صامتاً.');
+        }
       }
-    }catch(e){ audioStream = null; }
-  }
+    }
 
-  const canvasStream = els.outCanvas.captureStream(30);
-  const tracks = [...canvasStream.getVideoTracks()];
-  if(audioStream) tracks.push(...audioStream.getAudioTracks());
-  const stream = new MediaStream(tracks);
-  const chunks = [];
-  mediaRecorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 12_000_000 });
-  mediaRecorder.ondataavailable = e => { if(e.data.size) chunks.push(e.data); };
+    [els.outCanvas, srcCanvas, cutCanvas, maskCanvas, wrapCanvas].forEach(c => { c.width = w; c.height = h; });
+    prevMaskAlpha = null;
 
-  const done = new Promise(resolve => mediaRecorder.onstop = resolve);
+    const target = new MB.BufferTarget();
+    output = new MB.Output({
+      format: kind === 'mp4' ? new MB.Mp4OutputFormat() : new MB.WebMOutputFormat(),
+      target
+    });
+    const videoSource = new MB.CanvasSource(els.outCanvas, {
+      codec,
+      quality: new MB.Quality({ bitrate, bitrateMode: 'variable' }),
+      alpha: kind === 'webm' ? 'keep' : 'discard',
+      latencyMode: 'quality'
+    });
+    output.addVideoTrack(videoSource, { frameRate: sourceFps ? sourceFps * speed : undefined });
+    let audioSource = null;
+    if(wantAudio){
+      audioSource = new MB.AudioSampleSource({
+        codec: audioCodec,
+        quality: new MB.Quality({ bitrate: 192_000, bitrateMode: 'variable' })
+      });
+      output.addAudioTrack(audioSource);
+    }
+    await output.start();
+    setStatus('عم صدّر ' + (kind === 'mp4' ? 'MP4' : '<b>WebM شفاف</b>') + ' إطاراً بإطار — ' +
+      w + '×' + h + ' · ' + fmtFps(sourceFps ? sourceFps * speed : null) +
+      (wantAudio ? ' · مع الصوت' : '') + '. لا تسكّر البرنامج.');
 
-  if(isVideo){
-    source.el.pause();
-    source.el.currentTime = start;
-    await new Promise(r => { source.el.onseeked = r; setTimeout(r, 600); });
-  }
-  if(source.kind === 'example') exampleStart = performance.now() - start*1000;
-
-  mediaRecorder.start(250);
-  if(isVideo){ source.el.playbackRate = speed; source.el.play().catch(()=>{}); }
-  setStatus('عم صدّر ' + (kind==='mp4' ? 'MP4 (بدون شفافية)' : '<b>WebM شفاف</b>') + '… التصدير بوقت حقيقي، لا تسكّر البرنامج.');
-
-  const t0 = performance.now();
-  let transparency = 0;
-  await new Promise(resolve => {
-    const step = () => {
-      const elapsed = (performance.now()-t0)/1000;
-      if(boomerang && elapsed > clipLen){
-        const back = Math.max(start, end - (elapsed-clipLen)*speed);
-        if(isVideo){ source.el.pause(); source.el.currentTime = back; }
-        if(source.kind === 'example') exampleStart = performance.now() - back*1000;
-      }
-      transparency = renderFrame(outCtx, w, h, { forExport: true });
-      els.progressFill.style.width = Math.min(100, elapsed/totalLen*100) + '%';
-      if(opts.onProgress) opts.onProgress(Math.min(1, elapsed/totalLen));
-      if(exportCancel || elapsed >= totalLen) return resolve();
-      requestAnimationFrame(step);
+    const estimatedFrames = Math.max(1, Math.round((sourceFps || 30) * (end - start) * (boomerang ? 2 : 1)));
+    const reportProgress = (outputTime) => {
+      const p = Math.min(1, Math.max(frameCount / estimatedFrames, outputTime / totalLen));
+      els.progressFill.style.width = Math.round(p * 100) + '%';
+      if(opts.onProgress) opts.onProgress(p);
     };
-    step();
-  });
 
-  if(isVideo) source.el.pause();
-  mediaRecorder.stop();
-  await done;
-  if(gainNode){ // إعادة مستوى الصوت للمعاينة بعد التصدير
-    gainNode.gain.cancelScheduledValues(audioCtx.currentTime);
-    gainNode.gain.setValueAtTime(els.vol.value/100, audioCtx.currentTime);
-  }
+    async function* videoFrames(){
+      if(source.kind === 'example'){
+        const count = Math.max(1, Math.round((end - start) * 60));
+        const times = [];
+        for(let i = 0; i < count; i++) times.push(start + i / 60);
+        const sequence = boomerang ? times.concat(times.slice(0, -1).reverse()) : times;
+        for(let i = 0; i < sequence.length; i++){
+          if(exportCancel) return;
+          const t = sequence[i];
+          transparency = await renderExportFrame(w, h, { exampleTime: t });
+          yield { timestamp: i / (60 * speed), duration: 1 / (60 * speed) };
+        }
+        return;
+      }
+      const sink = new MB.VideoSampleSink(videoTrack);
+      const forwardTimes = [];
+      for await (const sample of sink.samples(start, end)){
+        if(exportCancel){ sample.close(); return; }
+        try{
+          if(sample.timestamp >= end) continue;
+          const frameStart = Math.max(sample.timestamp, start);
+          const frameEnd = Math.min(sample.timestamp + sample.duration, end);
+          if(frameEnd <= frameStart) continue;
+          forwardTimes.push(sample.timestamp);
+          transparency = await renderExportFrame(w, h, { frameImage: sample });
+          yield {
+            timestamp: (frameStart - start) / speed,
+            duration: Math.max(0.001, (frameEnd - frameStart) / speed)
+          };
+        } finally { sample.close(); }
+      }
+      if(boomerang && !exportCancel && forwardTimes.length > 1){
+        const reverseTimes = forwardTimes.slice(0, -1).reverse();
+        let outIndex = forwardTimes.length;
+        for await (const sample of sink.samplesAtTimestamps(reverseTimes)){
+          if(exportCancel){ if(sample) sample.close(); return; }
+          if(!sample){ outIndex++; continue; }
+          try{
+            transparency = await renderExportFrame(w, h, { frameImage: sample });
+            const dur = Math.max(0.001, Math.min(sample.duration, end - start) / speed);
+            yield { timestamp: clipLen + (outIndex - forwardTimes.length) * dur, duration: dur };
+            outIndex++;
+          } finally { sample.close(); }
+        }
+      }
+    }
 
-  exporting = false;
-  els.cancelExport.style.display = 'none';
-  els.progressWrap.style.display = 'none';
-  ['exportWebm','exportPng','exportMp4'].forEach(id => els[id].disabled = false);
-  resizeCanvases();
-  startLoop();
+    async function* audioFrames(){
+      if(!wantAudio) return;
+      const sink = new MB.AudioSampleSink(audioTrack);
+      const collected = [];
+      let sampleRate = await audioTrack.getSampleRate();
+      let channelsCount = await audioTrack.getNumberOfChannels();
+      for await (const sample of sink.samples(start, end)){
+        if(exportCancel){ sample.close(); return; }
+        try{
+          sampleRate = sample.sampleRate;
+          channelsCount = sample.numberOfChannels;
+          const sampleStart = Math.max(sample.timestamp, start);
+          const sampleEnd = Math.min(sample.timestamp + sample.duration, end);
+          if(sampleEnd <= sampleStart) continue;
+          const firstFrame = Math.max(0, Math.round((sampleStart - sample.timestamp) * sampleRate));
+          const frameCountIn = Math.min(sample.numberOfFrames - firstFrame,
+            Math.round((sampleEnd - sampleStart) * sampleRate));
+          if(frameCountIn <= 0) continue;
+          const channels = [];
+          for(let ch = 0; ch < channelsCount; ch++){
+            const data = new Float32Array(frameCountIn);
+            sample.copyTo(data, { planeIndex: ch, format: 'f32-planar',
+              frameOffset: firstFrame, frameCount: frameCountIn });
+            for(let i = 0; i < frameCountIn; i++){
+              const inputTime = sampleStart + i / sampleRate;
+              const outputTime = (inputTime - start) / speed;
+              data[i] = Math.max(-1, Math.min(1, data[i] * audioGainAt(outputTime, clipLen, boomerang)));
+            }
+            channels.push(data);
+          }
+          if(speed === 1){
+            yield { sample: makeAudioSample(MB, channels, sampleRate, (sampleStart - start)),
+              timestamp: sampleStart - start, frames: frameCountIn };
+          } else {
+            collected.push({ channels, frames: frameCountIn });
+          }
+        } finally { sample.close(); }
+      }
+      if(speed !== 1 && collected.length){
+        const totalIn = collected.reduce((a, c) => a + c.frames, 0);
+        const totalOut = Math.max(1, Math.round(totalIn / speed));
+        const joined = Array.from({ length: channelsCount }, () => new Float32Array(totalIn));
+        let offset = 0;
+        for(const part of collected){
+          part.channels.forEach((ch, i) => joined[i].set(ch, offset));
+          offset += part.frames;
+        }
+        const chunkFrames = Math.max(1024, Math.round(sampleRate / 2));
+        for(let outStart = 0; outStart < totalOut; outStart += chunkFrames){
+          if(exportCancel) return;
+          const n = Math.min(chunkFrames, totalOut - outStart);
+          const channels = joined.map(ch => {
+            const out = new Float32Array(n);
+            for(let i = 0; i < n; i++){
+              const pos = (outStart + i) * speed;
+              const i0 = Math.min(totalIn - 1, Math.floor(pos));
+              const i1 = Math.min(totalIn - 1, i0 + 1);
+              const frac = pos - Math.floor(pos);
+              out[i] = ch[i0] * (1 - frac) + ch[i1] * frac;
+            }
+            return out;
+          });
+          yield { sample: makeAudioSample(MB, channels, sampleRate, outStart / sampleRate),
+            timestamp: outStart / sampleRate, frames: n };
+        }
+      }
+    }
 
-  if(exportCancel){ setStatus('أُلغي التصدير.'); return null; }
-  const blob = new Blob(chunks, { type: mime.split(';')[0] });
-  if(opts.returnBlob) return { blob, transparency, hasAudio: !!audioStream };
-  const ext = kind === 'mp4' ? 'mp4' : 'webm';
-  const saved = await saveBlob(blob, baseName() + (kind==='mp4' ? '' : '-transparent') + '.' + ext);
-  if(saved){
-    setStatus('خلص التصدير ✓ الحجم ' + (blob.size/1024/1024).toFixed(2) + ' MB' +
-      (kind==='mp4' ? ' — MP4 بدون شفافية.' :
-       ' — الشفافية بآخر إطار: <b>' + transparency.toFixed(0) + '%</b> من المساحة، والصوت ' +
-       (audioStream ? 'موجود' : 'غير موجود (مكتوم أو غير متاح)') + '.'));
+    // دمج الفيديو والصوت حسب التوقيت حتى يضلوا متزامنين وما ينحذف الصوت.
+    const videoIter = videoFrames()[Symbol.asyncIterator]();
+    const audioIter = audioFrames()[Symbol.asyncIterator]();
+    let nextVideo = await videoIter.next();
+    let nextAudio = await audioIter.next();
+    while(!nextVideo.done || !nextAudio.done){
+      if(exportCancel) break;
+      const vTime = nextVideo.done ? Infinity : nextVideo.value.timestamp;
+      const aTime = nextAudio.done ? Infinity : nextAudio.value.timestamp;
+      if(aTime <= vTime){
+        await audioSource.add(nextAudio.value.sample);
+        audioFrameCount += nextAudio.value.frames;
+        audioSampleCount++;
+        nextAudio.value.sample.close();
+        nextAudio = await audioIter.next();
+      } else {
+        await videoSource.add(nextVideo.value.timestamp, nextVideo.value.duration);
+        frameCount++;
+        reportProgress(nextVideo.value.timestamp + nextVideo.value.duration);
+        nextVideo = await videoIter.next();
+      }
+    }
+    if(!nextVideo.done && videoIter.return) await videoIter.return();
+    if(!nextAudio.done && audioIter.return) await audioIter.return();
+
+    if(exportCancel){
+      await output.cancel();
+      setStatus('أُلغي التصدير، ما انحفظ ملف ناقص.');
+      return null;
+    }
+    if(frameCount === 0) throw new Error('ما طلع أي إطار من الفيديو، فوقف التصدير وما انحفظ ملف فاضي.');
+    if(wantAudio && (audioSampleCount === 0 || audioFrameCount === 0)){
+      await output.cancel();
+      throw new Error('الفيديو فيه صوت، بس ما وصل أي صوت لملف التصدير. وقفت العملية حتى ما يطلع الملف صامتاً.');
+    }
+    await output.finalize();
+    if(!target.buffer || target.buffer.byteLength === 0)
+      throw new Error('التصدير خلص بدون بيانات، فما انحفظ ملف.');
+
+    const blob = new Blob([target.buffer], { type: kind === 'mp4' ? 'video/mp4' : 'video/webm' });
+    const result = {
+      blob, transparency, hasAudio: wantAudio,
+      width: w, height: h, fps: sourceFps ? sourceFps * speed : null,
+      frameCount, audioFrameCount, duration: totalLen, adjustedSizeNote
+    };
+    if(opts.returnBlob) return result;
+    const ext = kind === 'mp4' ? 'mp4' : 'webm';
+    const saved = await saveBlob(blob, baseName() + (kind === 'mp4' ? '' : '-transparent') + '.' + ext);
+    if(saved){
+      setStatus('خلص التصدير ✓ <b>' + w + '×' + h + ' · ' + fmtFps(result.fps) + ' · ' + frameCount + ' إطار</b>' +
+        ' · الحجم ' + (blob.size/1024/1024).toFixed(2) + ' MB' +
+        (kind === 'mp4' ? ' — MP4 بدون شفافية.' :
+          ' — الشفافية بآخر إطار: <b>' + transparency.toFixed(0) + '%</b>.') +
+        (wantAudio ? ' <b>الصوت موجود ومتزامن.</b>' :
+          (hasSourceAudio ? ' الصوت غير موجود لأنك طفّيت «إبقاء صوت الفيديو».' : ' المصدر نفسه بدون صوت.')) +
+        (adjustedSizeNote ? ' ' + adjustedSizeNote : ''));
+    }
+    return result;
+  }catch(err){
+    if(output && output.state !== 'finalized' && output.state !== 'canceled'){
+      try{ await output.cancel(); }catch(e){}
+    }
+    if(exportCancel){
+      setStatus('أُلغي التصدير، ما انحفظ ملف ناقص.');
+      return null;
+    }
+    console.error(err);
+    const msg = err && err.message ? err.message : 'صار خطأ غير متوقع أثناء التصدير.';
+    if(opts.onError) opts.onError(msg);
+    setStatus('<b>وقف التصدير:</b> ' + msg);
+    return null;
+  }finally{
+    if(input) input.dispose();
+    exporting = false;
+    els.cancelExport.style.display = 'none';
+    els.progressWrap.style.display = 'none';
+    ['exportWebm','exportPng','exportMp4'].forEach(id => els[id].disabled = !source);
+    if(source && source.kind !== 'video') els.exportWebm.disabled = source.kind !== 'example';
+    resizeCanvases();
+    startLoop();
   }
 }
 els.exportWebm.onclick = () => exportVideo('webm');
 els.exportMp4.onclick = () => exportVideo('mp4');
-
 
 /* ---------- Presets ---------- */
 const BUILTIN_PRESETS = [
@@ -1413,7 +1715,8 @@ els.batchStart.onclick = async () => {
       outName = baseName() + '-transparent.png';
     } else {
       const res = await exportVideo('webm', { returnBlob: true,
-        onProgress: p => { item.status = 'عم يصدّر ' + Math.round(p*100) + '%'; renderBatchList(); } });
+        onProgress: p => { item.status = 'عم يصدّر ' + Math.round(p*100) + '%'; renderBatchList(); },
+        onError: msg => { item.status = 'وقف: ' + msg; renderBatchList(); } });
       if(res){ blob = res.blob; outName = baseName() + '-transparent.webm'; }
     }
     if(batchCancel || !blob){ item.status = batchCancel ? 'أُلغي' : 'فشل التصدير'; renderBatchList(); continue; }
