@@ -142,6 +142,19 @@ input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.2);box-shadow:0 
 input[type=range]::-moz-range-track{background:linear-gradient(90deg,#93c5fd,var(--accent),var(--accent2))}
 input[type=range]::-moz-range-thumb{background:radial-gradient(circle at 35% 30%,#fff,#dbeafe 45%,#93c5fd);border:2px solid var(--accent);box-shadow:0 4px 12px var(--shadow)}
 #themeToggle{min-width:118px;font-size:15px}
+
+/* v2.3.2: علامة صح واضحة ومنزلقات LTR (اليمين زيادة) */
+input[type=checkbox]{-webkit-appearance:none;appearance:none;position:relative;display:inline-grid;place-items:center;width:22px;height:22px;min-width:22px;margin:0;border:2px solid var(--accent);border-radius:6px;background:var(--panel);cursor:pointer;vertical-align:middle;transition:background .15s,box-shadow .15s}
+input[type=checkbox]::after{content:"";width:6px;height:12px;border:solid #fff;border-width:0 3px 3px 0;transform:rotate(45deg) scale(0);transform-origin:center;transition:transform .15s;margin-top:-2px}
+input[type=checkbox]:checked{background:var(--accent);box-shadow:0 2px 8px rgba(37,99,235,.35)}
+input[type=checkbox]:checked::after{transform:rotate(45deg) scale(1)}
+input[type=checkbox]:focus-visible{outline:3px solid rgba(56,189,248,.45);outline-offset:2px}
+#transparencyBox .tTitle input[type=checkbox]{width:28px;height:28px;min-width:28px;border-radius:8px}
+#transparencyBox .tTitle input[type=checkbox]::after{width:8px;height:15px;border-width:0 4px 4px 0}
+.check input[type=checkbox]{width:21px;height:21px;min-width:21px}
+input[type=range]{direction:ltr}
+input[type=range]::-webkit-slider-runnable-track{background:linear-gradient(90deg,var(--accent) 0,var(--accent2) var(--fill,0%),var(--panel2) var(--fill,0%),var(--panel2) 100%)}
+input[type=range]::-moz-range-track{background:linear-gradient(90deg,var(--accent) 0,var(--accent2) var(--fill,0%),var(--panel2) var(--fill,0%),var(--panel2) 100%)}
 </style>
 </head>
 <body>
@@ -150,7 +163,7 @@ input[type=range]::-moz-range-thumb{background:radial-gradient(circle at 35% 30%
   <h1>محرر الأليرتات<small>مزيل الخلفية — برنامج أورهان الخاص</small></h1>
   <div class="spacer"></div>
   <button class="btn" id="themeToggle" type="button">🌙 داكن</button>
-  <div class="badge" style="color:var(--accent);border-color:var(--accent)">نسخة Pro 2.3.1</div>
+  <div class="badge" style="color:var(--accent);border-color:var(--accent)">نسخة Pro 2.3.2</div>
   <div class="badge">الشغل كله على جهازك · <b>بدون رفع · بدون حساب · مجاني</b></div>
 </header>
 <main>
@@ -1198,7 +1211,7 @@ function startLoop(){
           if(v.currentTime <= startT + 0.02){ previewDir = 1; if(userWantsPlay) v.play().catch(()=>{}); }
         }
       }
-      els.seek.value = v.duration ? Math.round(v.currentTime/v.duration*1000) : 0;
+      els.seek.value = v.duration ? Math.round(v.currentTime/v.duration*1000) : 0; paintRange(els.seek);
       els.timeLabel.textContent = fmtTime(v.currentTime) + ' / ' + fmtTime(v.duration);
     }
   };
@@ -1292,8 +1305,14 @@ const OUTPUTS = [['tol','oTol','%'],['soft','oSoft','%'],['despill','oDespill','
  ['videoColorStrength','oVideoColorStrength','%'],['brushSize','oBrushSize','%'],['brightness','oBrightness',''],['contrast','oContrast',''],['temp','oTemp',''],
  ['wrap','oWrap','%'],['wrapWidth','oWrapWidth','px'],['rotate','oRotate','°'],['speed','oSpeed','%'],
  ['textSize','oTextSize','%'],['blackStrength','oBlackStrength','%']];
+function paintRange(el){
+  const min=parseFloat(el.min||0), max=parseFloat(el.max||100), val=parseFloat(el.value||0);
+  const pct=max>min ? Math.max(0,Math.min(100,(val-min)/(max-min)*100)) : 0;
+  el.style.setProperty('--fill', pct + '%');
+}
 function syncOutputs(){
   OUTPUTS.forEach(([id,out,suffix]) => { const o=$(out); if(o) o.textContent = els[id].value + suffix; });
+  document.querySelectorAll('input[type=range]').forEach(paintRange);
 }
 document.querySelectorAll('input,select').forEach(el => {
   el.addEventListener('input', () => { syncOutputs(); });
