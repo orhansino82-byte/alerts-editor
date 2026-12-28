@@ -150,7 +150,7 @@ input[type=range]::-moz-range-thumb{background:radial-gradient(circle at 35% 30%
   <h1>محرر الأليرتات<small>مزيل الخلفية — برنامج أورهان الخاص</small></h1>
   <div class="spacer"></div>
   <button class="btn" id="themeToggle" type="button">🌙 داكن</button>
-  <div class="badge" style="color:var(--accent);border-color:var(--accent)">نسخة Pro 2.3.0</div>
+  <div class="badge" style="color:var(--accent);border-color:var(--accent)">نسخة Pro 2.3.1</div>
   <div class="badge">الشغل كله على جهازك · <b>بدون رفع · بدون حساب · مجاني</b></div>
 </header>
 <main>
@@ -567,7 +567,7 @@ function parsePreset(json){
 const SETTING_IDS = ['tol','soft','despill','choke','clean','alphaBlur','aiThresh','aiSoft','aiShrink','aiSmooth',
  'sizeSel','scale','offX','offY','bgSel','bgColor','vol','fadeIn','fadeOut','glow','shadow','outline','outlineColor','hue','sat','extraTol','keyColor','extraKey',
  'videoColor','videoColorStrength','gbR','gbL','gbT','gbB','gbSoft','brushSize','videoColor','videoColorStrength','brightness','contrast','temp','wrap','wrapWidth','wrapColor',
- 'rotate','speed','alertText','textSize','textPos','textFont','textColor'];
+ 'rotate','speed','blackStrength','alertText','textSize','textPos','textFont','textColor'];
 const CHECK_IDS = ['blackTrans','keepAudio','extraKeyOn','flipH','flipV','boomerang','textStroke'];
 function collectSettings(){
   const data = { mode };
@@ -606,13 +606,20 @@ function showStage(){
   startLoop();
 }
 let previewDir = 1;
+let userWantsPlay = false; // التشغيل يدوي فقط: لا autoplay ولا إعادة تشغيل تلقائية
 function setSource(src){
   if(source && source.kind === 'video'){ source.el.pause(); }
   source = src;
   previewDir = 1;
-  if(src.kind === 'video') src.el.playbackRate = els.speed.value/100;
+  userWantsPlay = false;
+  // كل ملف جديد يبدأ موقوفاً وبسرعة 100% وبدون بوومرانغ، حتى لا تورث سرعة/مدة من ملف سابق.
+  els.speed.value = 100;
+  els.boomerang.checked = false;
+  if(src.kind === 'video'){ src.el.pause(); src.el.loop = false; src.el.playbackRate = 1; }
+  els.playBtn.textContent = '▶ تشغيل';
   els.trimStart.value = 0;
-  els.trimEnd.value = src.duration ? src.duration.toFixed(1) : 0;
+  els.trimEnd.value = src.duration || 0;
+  syncOutputs();
   showStage();
   updateSourceInfo();
   setStatus('تم تحميل <b>' + src.name + '</b> (' + src.w + '×' + src.h + ')' +
@@ -621,6 +628,11 @@ function setSource(src){
     probeVideoFile(src.file).then(info => {
       if(source !== src) return;
       src.fps = info.fps; src.hasAudio = info.hasAudio;
+      if(info.duration && isFinite(info.duration)){
+        src.duration = info.duration;
+        els.trimStart.value = 0;
+        els.trimEnd.value = info.duration;
+      }
       if(info.displayWidth) src.w = info.displayWidth;
       if(info.displayHeight) src.h = info.displayHeight;
       updateSourceInfo();
@@ -638,16 +650,27 @@ function loadFile(file){
     const url = URL.createObjectURL(file);
     if(file.type.startsWith('video/') || /\.(mov|mkv|mp4|webm)$/i.test(file.name)){
       const v = document.createElement('video');
-      v.src = url; v.loop = true; v.playsInline = true; v.crossOrigin = 'anonymous';
+      v.preload = 'auto';
+      v.loop = false; v.autoplay = false; v.playsInline = true; // ملف محلي Blob: لا crossOrigin حتى لا تُحجب قراءة الفيديو في Electron
       v.onloadedmetadata = () => {
         const src = { kind:'video', el:v, file, w:v.videoWidth, h:v.videoHeight, duration:v.duration, name:file.name, fps:null, hasAudio:null };
         setSource(src);
         v.volume = Math.min(1, els.vol.value/100);
-        v.play().catch(()=>{});
-        els.playBtn.textContent = '⏸ إيقاف';
+        v.pause();
+        // إظهار أول إطار فقط دون تشغيل؛ يبقى الفيديو موجوداً حتى يضغط أورهان تشغيل أو ملف جديد.
+        try{ v.currentTime = 0; }catch(e){}
+        els.playBtn.textContent = '▶ تشغيل';
         resolve(src);
       };
+      v.onended = () => {
+        // عند النهاية: إيقاف فقط، بلا تفريغ وبلا مسح وبلا إعادة تشغيل.
+        userWantsPlay = false;
+        v.pause();
+        els.playBtn.textContent = '▶ تشغيل';
+      };
       v.onerror = () => { setStatus('ما قدرت أقرأ هالفيديو. إذا كان MOV فترميزه ممكن ما يكون مدعوماً هنا؛ جرّب تحويله MP4 أو WebM.'); resolve(null); };
+      v.src = url;
+      v.load();
     } else if(file.type.startsWith('image/')){
       const img = new Image();
       img.onload = () => {
@@ -809,6 +832,26 @@ function chromaKey(imgData, keyHex, tolPct, softPct, despillPct, chokePct, clean
       if(d[idx] > limit) d[idx] = Math.round(d[idx] - (d[idx]-limit)*despill);
     }
     d[i+3] = Math.round(d[i+3] * a);
+  }
+  return imgData;
+}
+function blackToAlpha(imgData, strengthPct){
+  // شفافية الأسود: قوة المنزلق هي عتبة الإزالة نفسها، مع فكّ ضرب اللون حتى لا تبقى هالة سوداء.
+  const d = imgData.data;
+  const threshold = Math.max(0, Math.min(60, +strengthPct || 0)) / 100 * 255;
+  const soft = Math.max(10, threshold * 0.45);
+  for(let i=0;i<d.length;i+=4){
+    const m = Math.max(d[i], d[i+1], d[i+2]);
+    let a = (m - threshold) / soft;
+    a = a<0?0:a>1?1:a;
+    a = a*a*(3-2*a);
+    const outA = Math.round(d[i+3] * a);
+    if(outA > 0 && a > 0 && a < 1){
+      d[i]   = Math.min(255, Math.round(d[i] / a));
+      d[i+1] = Math.min(255, Math.round(d[i+1] / a));
+      d[i+2] = Math.min(255, Math.round(d[i+2] / a));
+    }
+    d[i+3] = outA;
   }
   return imgData;
 }
@@ -978,7 +1021,7 @@ function renderFrame(targetCtx, w, h, opts){
   catch(e){ return 0; }
   if(els.blackTrans.checked){
     // شفافية: الأسود -> ألفا (luma key) مهما كانت بقية الإعدادات
-    imgData = chromaKey(imgData, '#000000', +els.blackStrength.value, 45, 0, 0, 20);
+    imgData = blackToAlpha(imgData, +els.blackStrength.value);
   } else if(mode === 'ai' && aiReady){
     imgData = aiAlphaPass(imgData, w, h);
     if(!opts.aiMaskReady) aiSendFrame();
@@ -1146,13 +1189,13 @@ function startLoop(){
     }
     if(source.kind === 'video'){
       const v = source.el;
-      if(els.boomerang.checked && !v.paused || els.boomerang.checked && previewDir < 0){
+      if(userWantsPlay && els.boomerang.checked && (!v.paused || previewDir < 0)){
         const endT = Math.min(v.duration || 0, parseFloat(els.trimEnd.value) || v.duration || 0);
         const startT = Math.max(0, parseFloat(els.trimStart.value) || 0);
         if(previewDir > 0 && endT && v.currentTime >= endT - 0.05){ previewDir = -1; v.pause(); }
         else if(previewDir < 0){
           v.currentTime = Math.max(startT, v.currentTime - (els.speed.value/100)/60);
-          if(v.currentTime <= startT + 0.02){ previewDir = 1; v.play().catch(()=>{}); }
+          if(v.currentTime <= startT + 0.02){ previewDir = 1; if(userWantsPlay) v.play().catch(()=>{}); }
         }
       }
       els.seek.value = v.duration ? Math.round(v.currentTime/v.duration*1000) : 0;
@@ -1208,8 +1251,18 @@ els.outCanvas.addEventListener('click', e => {
 els.playBtn.onclick = () => {
   if(!source || source.kind !== 'video') return;
   const v = source.el;
-  if(v.paused){ v.play(); els.playBtn.textContent = '⏸ إيقاف'; }
-  else { v.pause(); els.playBtn.textContent = '▶ تشغيل'; }
+  if(v.paused){
+    userWantsPlay = true;
+    previewDir = 1;
+    if(v.ended || (v.duration && v.currentTime >= v.duration - 0.03))
+      v.currentTime = Math.max(0, parseFloat(els.trimStart.value) || 0);
+    v.play().catch(()=>{});
+    els.playBtn.textContent = '⏸ إيقاف';
+  } else {
+    userWantsPlay = false;
+    v.pause();
+    els.playBtn.textContent = '▶ تشغيل';
+  }
 };
 els.seek.oninput = () => {
   if(source && source.kind === 'video' && source.el.duration)
@@ -1249,8 +1302,11 @@ document.querySelectorAll('input,select').forEach(el => {
 CHECK_IDS.forEach(id => els[id].onchange = saveSettings);
 
 els.newFileBtn.onclick = () => {
+  // التفريغ يدوي فقط من هذا الزر؛ لا يوجد أي مسح تلقائي للفيديو أو المعاينة.
+  userWantsPlay = false;
   if(source && source.kind === 'video') source.el.pause();
   source = null;
+  els.playBtn.textContent = '▶ تشغيل';
   updateSourceInfo();
   els.emptyState.style.display = 'block';
   els.previewBox.style.display = 'none';
@@ -1302,10 +1358,17 @@ els.exportPng.onclick = () => {
 /* ---------- تصدير فيديو WebM / MP4 إطاراً بإطار ---------- */
 els.cancelExport.onclick = () => { exportCancel = true; };
 
-function exportBitrate(w, h, fps){
+function exportBitrate(w, h, fps, sourceTotalBitrate, audioBitrate, sourceW, sourceH){
   const rate = fps && isFinite(fps) ? fps : 30;
-  // جودة أليرت عالية متناسبة مع الدقة والفريمات، مو رقم ثابت يخنق 1440p/60.
-  return Math.round(Math.min(120_000_000, Math.max(10_000_000, w * h * rate * 0.32)));
+  // سقف جودة معقول، لكن الهدف الأساسي معدل المصدر نفسه حتى لا ينفخ الحجم.
+  const qualityCap = Math.round(Math.min(40_000_000, Math.max(2_000_000, w * h * rate * 0.18)));
+  if(sourceTotalBitrate && isFinite(sourceTotalBitrate) && sourceTotalBitrate > 0){
+    const sourceVideo = Math.max(200_000, sourceTotalBitrate * 0.985 - (audioBitrate || 0));
+    const pixelRatio = sourceW && sourceH ? (w*h) / (sourceW*sourceH) : 1;
+    const target = Math.round(sourceVideo * pixelRatio);
+    return Math.max(200_000, Math.min(qualityCap, target));
+  }
+  return qualityCap;
 }
 async function renderExportFrame(w, h, frameOpts){
   if(mode === 'ai' && aiReady && aiSeg){
@@ -1357,6 +1420,8 @@ async function exportVideo(kind, opts){
   let frameCount = 0, audioFrameCount = 0, audioSampleCount = 0;
   let transparency = 0, sourceFps = source.fps || null, hasSourceAudio = false;
   let adjustedSizeNote = '';
+  let sourceTotalBitrate = null, sourceAudioBitrate = 0;
+  let sourceDims = { w: source.w, h: source.h };
   const requestedSize = workSize(true);
   let { w, h } = requestedSize;
 
@@ -1365,15 +1430,15 @@ async function exportVideo(kind, opts){
     if(typeof VideoEncoder === 'undefined' || typeof VideoDecoder === 'undefined')
       throw new Error('محرك البرنامج ما بيدعم ترميز الفيديو إطاراً بإطار (WebCodecs). ما رح صدّر بنسخة أضعف أو بدون صوت.');
 
-    const duration = source.duration || 6;
+    let duration = source.duration || 6;
     let start = Math.max(0, parseFloat(els.trimStart.value) || 0);
     let end = parseFloat(els.trimEnd.value) || duration;
     if(end <= start) end = duration;
     end = Math.min(end, duration);
     const speed = Math.max(0.1, els.speed.value / 100);
-    const clipLen = Math.max(0.01, (end - start) / speed);
+    let clipLen = Math.max(0.01, (end - start) / speed);
     const boomerang = els.boomerang.checked;
-    const totalLen = boomerang ? clipLen * 2 : clipLen;
+    let totalLen = boomerang ? clipLen * 2 : clipLen;
 
     let videoTrack = null, audioTrack = null;
     if(source.kind === 'video'){
@@ -1391,6 +1456,36 @@ async function exportVideo(kind, opts){
         sourceFps = metrics.underlyingFrameRate || metrics.bestGuessFrameRate || metrics.medianFrameRate || sourceFps;
       }catch(e){ /* توقيت الإطارات نفسه بينحفظ حتى لو ما انعرف رقم FPS */ }
       source.fps = sourceFps;
+      try{
+        const exactDuration = await input.computeDuration();
+        if(exactDuration && isFinite(exactDuration)){
+          const wasFullTrim = start === 0 && Math.abs(end - duration) < 0.11;
+          source.duration = exactDuration;
+          duration = exactDuration;
+          if(wasFullTrim){
+            end = exactDuration;
+            clipLen = Math.max(0.01, (end - start) / speed);
+            totalLen = boomerang ? clipLen * 2 : clipLen;
+          }
+        }
+      }catch(e){}
+      try{
+        const dw = await videoTrack.getDisplayWidth();
+        const dh = await videoTrack.getDisplayHeight();
+        if(dw && dh){
+          sourceDims = { w: dw, h: dh };
+          source.w = dw; source.h = dh;
+          if(els.sizeSel.value === 'orig'){ w = dw; h = dh; }
+        }
+      }catch(e){}
+      // معدل بت المصدر الكلي من حجم الملف ومدته: هدف الحجم قريب من الأصلي، لا نفخ ثابت.
+      if(source.file && source.file.size && source.duration)
+        sourceTotalBitrate = source.file.size * 8 / source.duration;
+      if(audioTrack){
+        try{
+          sourceAudioBitrate = await audioTrack.getAverageBitrate() || await audioTrack.getBitrate() || 0;
+        }catch(e){ sourceAudioBitrate = 0; }
+      }
       updateSourceInfo();
     } else {
       sourceFps = 60;
@@ -1404,28 +1499,23 @@ async function exportVideo(kind, opts){
 
     const codec = kind === 'mp4' ? 'avc' : 'vp9';
     let audioCodec = kind === 'mp4' ? 'aac' : 'opus';
-    const bitrate = exportBitrate(w, h, sourceFps ? sourceFps * speed : null);
+    const audioBitrate = wantAudio
+      ? Math.round(Math.max(48_000, Math.min(192_000, sourceAudioBitrate || 128_000))) : 0;
+    let bitrate = exportBitrate(w, h, sourceFps ? sourceFps * speed : null,
+      sourceTotalBitrate, audioBitrate, sourceDims.w, sourceDims.h);
+    // WebM الشفاف يرمّز اللون والألفا مسارين؛ تقسيم الهدف عليهما حتى لا يتضاعف الحجم.
+    if(kind === 'webm' && sourceTotalBitrate) bitrate = Math.max(150_000, Math.round(bitrate / 3));
     let canEncode = await MB.canEncodeVideo(codec, {
       width: w, height: h, quality: new MB.Quality({ bitrate, bitrateMode: 'variable' }),
       frameRate: sourceFps ? sourceFps * speed : undefined,
       alpha: kind === 'webm' ? 'keep' : 'discard'
     });
-    if(!canEncode && (w % 2 || h % 2)){
-      // بعض مرمّزات MP4/WebCodecs ترفض الأبعاد الفردية. منقرّب بكسل واحد فقط ومنعلنها، ما مننزّل الدقة بصمت.
-      const nw = w % 2 ? w + 1 : w, nh = h % 2 ? h + 1 : h;
-      if(await MB.canEncodeVideo(codec, { width: nw, height: nh,
-        quality: new MB.Quality({ bitrate, bitrateMode: 'variable' }),
-        alpha: kind === 'webm' ? 'keep' : 'discard' })){
-        adjustedSizeNote = 'الدقة الأصلية فردية (' + w + '×' + h + ') والمرمّز رفضها، فصارت ' + nw + '×' + nh + ' بزيادة بكسل واحد فقط.';
-        w = nw; h = nh; canEncode = true;
-      }
-    }
     if(!canEncode)
-      throw new Error('مرمّز ' + (kind === 'mp4' ? 'MP4' : 'VP9 WebM الشفاف') + ' غير متاح بهالدقة داخل البرنامج. وقفت التصدير حتى ما تنزل الجودة أو يروح الصوت بصمت.');
+      throw new Error('مرمّز ' + (kind === 'mp4' ? 'MP4' : 'VP9 WebM الشفاف') + ' غير متاح بنفس دقة الفيديو الأصلي ' + w + '×' + h + ' داخل البرنامج. وقفت التصدير حتى ما أغيّر الدقة أو يروح الصوت بصمت. جرّب WebM للشفافية.');
     if(wantAudio){
       const channels = await audioTrack.getNumberOfChannels();
       const sampleRate = await audioTrack.getSampleRate();
-      const audioQuality = new MB.Quality({ bitrate: 192_000, bitrateMode: 'variable' });
+      const audioQuality = new MB.Quality({ bitrate: audioBitrate, bitrateMode: 'variable' });
       if(!(await MB.canEncodeAudio(audioCodec, { numberOfChannels: channels, sampleRate, quality: audioQuality }))){
         // Electron/Chromium أحياناً ما بيقدر يرمّز AAC. Opus داخل MP4 بيحفظ الصوت بدل إسقاطه.
         if(kind === 'mp4' && await MB.canEncodeAudio('opus', { numberOfChannels: channels, sampleRate, quality: audioQuality })){
@@ -1455,7 +1545,7 @@ async function exportVideo(kind, opts){
     if(wantAudio){
       audioSource = new MB.AudioSampleSource({
         codec: audioCodec,
-        quality: new MB.Quality({ bitrate: 192_000, bitrateMode: 'variable' })
+        quality: new MB.Quality({ bitrate: audioBitrate, bitrateMode: 'variable' })
       });
       output.addAudioTrack(audioSource);
     }
@@ -1665,6 +1755,11 @@ async function exportVideo(kind, opts){
     ['exportWebm','exportPng','exportMp4'].forEach(id => els[id].disabled = !source);
     if(source && source.kind !== 'video') els.exportWebm.disabled = source.kind !== 'example';
     resizeCanvases();
+    if(source && source.kind === 'video'){
+      source.el.pause();
+      userWantsPlay = false;
+      els.playBtn.textContent = '▶ تشغيل';
+    }
     startLoop();
   }
 }
@@ -1850,7 +1945,9 @@ els.blackTrans.onchange = () => {
     setMode('chroma');
     els.keyColor.value = '#000000'; syncKeyChips();
     els.bgSel.value = 'transparent'; els.bgSel.dispatchEvent(new Event('change'));
-    setStatus('<b>الشفافية شغالة:</b> الخلفية السوداء صارت شفافة. صدّر WebM شفاف.');
+    els.viewMode.value = 'normal';
+    els.viewColorRow.style.display = 'none';
+    setStatus('<b>الشفافية شغالة:</b> الخلفية السوداء صارت شفافة وتظهر على مربعات الشفافية. حرّك قوة الشفافية براحتك، وصدّر WebM شفاف.');
   } else {
     setStatus('الشفافية مطفية، رجعنا لإعدادات إزالة الخلفية العادية.');
   }
